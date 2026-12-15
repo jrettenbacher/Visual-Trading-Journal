@@ -27,6 +27,7 @@ jobs:
     timeout-minutes: 60
     env:
       RG: ${{ vars.AZURE_RESOURCE_GROUP }}
+      AZURE_LOCATION: ${{ vars.AZURE_LOCATION || 'germanywestcentral' }}
       IMAGE_TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
       ALLOWED_SIGNUP_EMAILS: ${{ vars.ALLOWED_SIGNUP_EMAILS }}
       BUDGET_CONTACT_EMAIL: ${{ vars.BUDGET_CONTACT_EMAIL }}

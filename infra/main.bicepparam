@@ -2,7 +2,7 @@ using 'main.bicep'
 
 // Werte für Produktion. Geheimnisse kommen aus GitHub Secrets (siehe docs/azure-setup.md),
 // nie aus dieser Datei.
-param location = 'germanywestcentral'
+param location = readEnvironmentVariable('AZURE_LOCATION', 'germanywestcentral')
 param environmentName = 'prod'
 param allowedSignupEmails = readEnvironmentVariable('ALLOWED_SIGNUP_EMAILS', '')
 param budgetContactEmail = readEnvironmentVariable('BUDGET_CONTACT_EMAIL', '')
