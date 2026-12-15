@@ -7,7 +7,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: root,
-  transpilePackages: ["@vtj/core", "@vtj/db"],
+  transpilePackages: ["@vtj/core", "@vtj/db", "@vtj/flex"],
+  serverExternalPackages: ["pg-boss"],
   poweredByHeader: false,
   async headers() {
     return [

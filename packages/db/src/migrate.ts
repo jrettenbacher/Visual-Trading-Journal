@@ -13,10 +13,13 @@ export async function runMigrations(
   connectionString = requireDatabaseUrl(),
   folder = process.env.MIGRATIONS_DIR ?? migrationsFolder,
 ): Promise<void> {
-  const pool = new pg.Pool({ connectionString, max: 1 });
+  const client = new pg.Client({ connectionString });
+  await client.connect();
   try {
-    await migrate(drizzle(pool), { migrationsFolder: folder });
+    // Parallele Aufrufe (Tests, mehrere Container) warten aufeinander.
+    await client.query("select pg_advisory_lock(hashtext('vtj:migrate'))");
+    await migrate(drizzle(client), { migrationsFolder: folder });
   } finally {
-    await pool.end();
+    await client.end();
   }
 }

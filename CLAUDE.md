@@ -11,6 +11,9 @@ Projektplan: https://claude.ai/artifact/4Cy7Ku16rYD7qpYZ2V9WKq
 - `apps/web`: Next.js 16 (App Router), Oberfläche und API, Better Auth (Passwort + TOTP)
 - `apps/worker`: pg-boss-Worker; Befehle `migrate`, `run-once` (Container Apps Job), `serve`
 - `packages/core`: reine Rechenlogik ohne Datenbank und Netzwerk (Geld, später FIFO, Lots)
+- `packages/flex`: Flex Web Service v3 (Client, Drosselung, Fehlercodes), XML-Parser,
+  Token-Verschlüsselung, Anonymisierung; Job-Vertrag `flex-sync` zwischen Web und Worker
+- `fixtures/flex`: Flex-XML für Tests (synthetisch oder anonymisiert, nie echt)
 - `packages/db`: Drizzle-Schema, SQL-Migrationen in `packages/db/drizzle`
 - `infra`: Bicep für Azure, `bootstrap.sh` für die einmalige Einrichtung
 
@@ -28,6 +31,8 @@ Workspace-Pakete werden nicht gebaut, sondern als TypeScript-Quellen importiert
 - `pnpm --filter @vtj/web test:e2e` Playwright (vorher `pnpm build`)
 - `pnpm lint` / `pnpm lint:fix` Biome
 - `pnpm typecheck`
+- `pnpm --filter @vtj/flex anonymize --out fixtures/flex/anonymized <datei.xml …>` echte
+  Flex-Dateien für Fixtures anonymisieren
 
 ## Regeln für Geld
 
@@ -43,7 +48,10 @@ Workspace-Pakete werden nicht gebaut, sondern als TypeScript-Quellen importiert
   jederzeit gelöscht und neu berechnet werden.
 - Nutzereingaben (Tags, Kommentare) hängen an stabilen IBKR-Schlüsseln, nicht an internen IDs.
 - Eine Flex-Verbindung liefert ein oder mehrere Depots; IBKR-Limits gelten je Token, deshalb
-  drosselt der Worker je Verbindung.
+  drosselt der Worker je Verbindung (Tabelle `flex_request`, 1 Anfrage/1,2 s, 10 je 61 s).
+- Die Web-App spricht nie mit IBKR; sie legt nur pg-boss-Jobs an (`enqueueFlexSync`).
+- Faktentabellen haben `ibkr_key` (IBKR-ID oder Hash über alle Attribute) und `raw` mit allen
+  Flex-Attributen; Upsert immer über (Depot, ibkr_key).
 
 ## Fachbegriffe
 

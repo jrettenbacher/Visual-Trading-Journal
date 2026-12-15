@@ -10,18 +10,20 @@ const ITEMS = [
   { href: "/bar", label: "Bar" },
 ] as const;
 
+const SETTINGS = [{ href: "/verbindungen", label: "Verbindungen" }] as const;
+
 export function Nav() {
   const pathname = usePathname();
   return (
     <nav aria-label="Hauptnavigation" className="flex flex-col py-4 text-sm">
-      {ITEMS.map((item) => {
+      {[...ITEMS, ...SETTINGS].map((item, i) => {
         const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
         return (
           <Link
             key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}
-            className={`px-5 py-2.5 ${active ? "bg-panel text-white" : "text-muted hover:text-white"}`}
+            className={`px-5 py-2.5 ${i === ITEMS.length ? "mt-6 border-t border-border" : ""} ${active ? "bg-panel text-white" : "text-muted hover:text-white"}`}
           >
             {item.label}
           </Link>
