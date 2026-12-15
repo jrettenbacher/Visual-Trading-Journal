@@ -1,0 +1,14 @@
+node_modules/
+.next/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.DS_Store
+test-results/
+playwright-report/
+# Echte Flex-XML-Dateien gehören nie ins Repo
+*.flex.xml
+/data/

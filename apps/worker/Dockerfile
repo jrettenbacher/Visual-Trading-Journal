@@ -1,0 +1,31 @@
+# Build-Kontext ist das Repo-Wurzelverzeichnis:
+#   docker build -f apps/worker/Dockerfile .
+FROM node:22-alpine AS base
+RUN corepack enable
+WORKDIR /repo
+
+FROM base AS build
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY apps/web/package.json apps/web/
+COPY apps/worker/package.json apps/worker/
+COPY packages/core/package.json packages/core/
+COPY packages/db/package.json packages/db/
+RUN pnpm install --frozen-lockfile
+COPY packages packages
+COPY apps/worker apps/worker
+RUN pnpm --filter @vtj/worker build \
+ && pnpm --filter @vtj/worker deploy --prod --legacy /out
+
+FROM node:22-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production \
+    MIGRATIONS_DIR=/app/drizzle
+RUN addgroup -S app && adduser -S app -G app
+COPY --from=build --chown=app:app /out/node_modules ./node_modules
+COPY --from=build --chown=app:app /out/package.json ./package.json
+COPY --from=build --chown=app:app /repo/apps/worker/dist ./dist
+COPY --from=build --chown=app:app /repo/packages/db/drizzle ./drizzle
+USER app
+# Befehl je Container Apps Job: migrate | run-once
+ENTRYPOINT ["node", "dist/index.js"]
+CMD ["run-once"]

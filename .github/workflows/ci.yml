@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: vtj
+          POSTGRES_PASSWORD: vtj
+          POSTGRES_DB: vtj
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U vtj"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://vtj:vtj@localhost:5432/vtj
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm exec biome ci .
+      - name: Typprüfung
+        run: pnpm typecheck
+      - name: Migrationen passen zum Schema
+        run: pnpm --filter @vtj/db exec drizzle-kit check
+      - name: Tests (Rechenkern, Datenbank, Worker)
+        run: pnpm test
+      - name: Build
+        run: pnpm build
+
+      - name: Playwright installieren
+        run: pnpm --filter @vtj/web exec playwright install --with-deps chromium
+      - name: End-to-End-Tests
+        run: pnpm --filter @vtj/web test:e2e
+
+      - name: Bicep prüfen
+        run: az bicep build --file infra/main.bicep --stdout > /dev/null
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image Web bauen
+        run: docker build -f apps/web/Dockerfile -t vtj-web:ci .
+      - name: Image Worker bauen
+        run: docker build -f apps/worker/Dockerfile -t vtj-worker:ci .
