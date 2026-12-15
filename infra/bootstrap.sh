@@ -38,14 +38,22 @@ fi
 az ad sp show --id "$CLIENT_ID" >/dev/null 2>&1 || az ad sp create --id "$CLIENT_ID" >/dev/null
 SP_ID=$(az ad sp show --id "$CLIENT_ID" --query id -o tsv)
 
-if ! az ad app federated-credential list --id "$CLIENT_ID" --query "[?name=='github-production']" -o tsv | grep -q .; then
-  az ad app federated-credential create --id "$CLIENT_ID" --parameters "{
-    \"name\": \"github-production\",
-    \"issuer\": \"https://token.actions.githubusercontent.com\",
-    \"subject\": \"repo:${REPO}:environment:production\",
-    \"audiences\": [\"api://AzureADTokenExchange\"]
-  }" >/dev/null
-fi
+# GitHub stellt OIDC-Tokens je nach Repo mit klassischem Subject (repo:owner/name:...)
+# oder mit unveränderlichen IDs (repo:owner@ownerId/name@repoId:...) aus. Beide anlegen.
+REPO_IDS=$(gh api "repos/$REPO" --jq '"\(.owner.login)@\(.owner.id)/\(.name)@\(.id)"')
+add_federated_credential() {
+  local name="$1" subject="$2"
+  if ! az ad app federated-credential list --id "$CLIENT_ID" --query "[?name=='$name']" -o tsv | grep -q .; then
+    az ad app federated-credential create --id "$CLIENT_ID" --parameters "{
+      \"name\": \"$name\",
+      \"issuer\": \"https://token.actions.githubusercontent.com\",
+      \"subject\": \"$subject\",
+      \"audiences\": [\"api://AzureADTokenExchange\"]
+    }" >/dev/null
+  fi
+}
+add_federated_credential github-production "repo:${REPO}:environment:production"
+add_federated_credential github-production-ids "repo:${REPO_IDS}:environment:production"
 
 echo "Rollen auf $RG ..."
 # Contributor für die Ressourcen, RBAC-Administrator, damit Bicep der
