@@ -82,4 +82,39 @@ test("Registrierung, Pflicht-2FA und Login mit TOTP", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Depotübersicht" })).toBeVisible();
   await page.getByRole("link", { name: "Positionen" }).click();
   await expect(page).toHaveURL(/\/positionen$/);
+
+  // Flex-Verbindung anlegen: Eingaben werden geprüft, der Token verschlüsselt gespeichert
+  // und das Laden der Historie für den Worker eingeplant.
+  await page.getByRole("link", { name: "Verbindungen" }).click();
+  await expect(page.getByRole("heading", { name: "IBKR-Verbindungen" })).toBeVisible();
+  await page.getByLabel("Name").fill("E2E-Depot");
+  await page.getByLabel("Flex-Token").fill("abc");
+  await page.getByLabel(/Query-ID/).fill("123456");
+  await page.getByRole("button", { name: "Verbindung speichern" }).click();
+  await expect(page.getByTestId("form-error")).toContainText("markierten Felder");
+
+  const token = "123456789012345678901234";
+  await page.getByLabel("Flex-Token").fill(token);
+  await page.getByRole("button", { name: "Verbindung speichern" }).click();
+  await expect(page.getByRole("heading", { name: "E2E-Depot" })).toBeVisible();
+  await expect(page.getByTestId("backfill-progress")).toContainText("ersten Import");
+
+  const pool = new pg.Pool({
+    connectionString: process.env.DATABASE_URL ?? "postgres://vtj:vtj@localhost:5432/vtj",
+  });
+  try {
+    const { rows } = await pool.query(
+      `select c.id, c.token_ciphertext from flex_connection c join "user" u on u.id = c.user_id where u.email = $1`,
+      [email],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].token_ciphertext).not.toContain(token);
+    const jobs = await pool.query(
+      `select data from pgboss.job where name = 'flex-sync' and data->>'connectionId' = $1`,
+      [rows[0].id],
+    );
+    expect(jobs.rows[0]?.data).toMatchObject({ mode: "backfill", trigger: "user" });
+  } finally {
+    await pool.end();
+  }
 });

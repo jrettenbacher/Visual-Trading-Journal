@@ -27,6 +27,7 @@ import { user } from "./auth.ts";
 export const flexConnectionKind = pgEnum("flex_connection_kind", ["single", "master"]);
 export const brokerAccountKind = pgEnum("broker_account_kind", ["single", "master", "sub"]);
 export const displayCurrency = pgEnum("display_currency", ["EUR", "USD"]);
+export const flexConnectionStatus = pgEnum("flex_connection_status", ["new", "ok", "error"]);
 
 const timestamps = {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -50,9 +51,27 @@ export const flexConnection = pgTable(
     /** Query-IDs je Zweck, z. B. { "activity": "123456" }. */
     queryIds: jsonb("query_ids").$type<Record<string, string>>().notNull().default({}),
     tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }),
+    /** Bei Master-Verbindungen die Konto-ID des Masters (z. B. F1234567); Pflicht für kind = master. */
+    masterAccountId: text("master_account_id"),
+    /** Optionaler Beginn der Historie; sonst das früheste Eröffnungsdatum der Depots. */
+    historyStart: date("history_start"),
+    status: flexConnectionStatus("status").notNull().default("new"),
+    lastErrorCode: text("last_error_code"),
+    lastError: text("last_error"),
+    lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+    /** Beginn des letzten Abrufversuchs; steuert, ob der tägliche Import heute schon lief. */
+    lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+    /** Gesetzt, sobald die Historie seit Kontoeröffnung vollständig geladen ist. */
+    backfillCompletedAt: timestamp("backfill_completed_at", { withTimezone: true }),
     ...timestamps,
   },
-  (t) => [index("flex_connection_user_idx").on(t.userId)],
+  (t) => [
+    index("flex_connection_user_idx").on(t.userId),
+    check(
+      "flex_connection_master_has_account",
+      sql`(${t.kind} = 'master') = (${t.masterAccountId} IS NOT NULL)`,
+    ),
+  ],
 );
 
 export const brokerAccount = pgTable(

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FlexQueryResponse queryName="VTJ Activity Master" type="AF">
+<FlexStatements count="2">
+<FlexStatement accountId="U9000002" fromDate="20250101" toDate="20251231" period="" whenGenerated="20260102;081733">
+<AccountInformation accountId="U9000002" acctAlias="GmbH Optionen" model="" currency="EUR" name="Muster GmbH" accountType="Corporation" customerType="Corporation" accountCapabilities="Margin" tradingPermissions="Stocks,Options" dateOpened="20210601" dateFunded="20210610" dateClosed="" masterName="Muster Advisor" primaryEmail="gmbh@example.com" />
+<EquitySummaryInBase>
+<EquitySummaryByReportDateInBase accountId="U9000002" acctAlias="GmbH Optionen" model="" currency="EUR" reportDate="20251231" cash="250000" stock="0" options="-1240.5" bonds="0" funds="0" interestAccruals="80.12" dividendAccruals="0" total="248839.62" totalLong="250080.12" totalShort="-1240.5" />
+</EquitySummaryInBase>
+<OpenPositions>
+<OpenPosition accountId="U9000002" acctAlias="GmbH Optionen" model="" currency="USD" fxRateToBase="0.8512" assetCategory="OPT" symbol="RUT   260116P02060000" description="RUT 16JAN26 2060 P" conid="900201" isin="" listingExchange="CBOE" multiplier="100" strike="2060" expiry="20260116" putCall="P" underlyingConid="900200" underlyingSymbol="RUT" reportDate="20251231" position="-3" markPrice="4.86" positionValue="-1458" openPrice="9.4" costBasisPrice="9.38" costBasisMoney="-2814" percentOfNAV="-0.5" fifoPnlUnrealized="1356" side="Short" levelOfDetail="SUMMARY" openDateTime="" />
+</OpenPositions>
+<Trades>
+<Trade accountId="U9000002" acctAlias="GmbH Optionen" model="" currency="USD" fxRateToBase="0.8533" assetCategory="OPT" symbol="RUT   260116P02060000" description="RUT 16JAN26 2060 P" conid="900201" isin="" listingExchange="CBOE" multiplier="100" strike="2060" expiry="20260116" putCall="P" underlyingConid="900200" underlyingSymbol="RUT" tradeID="5000000201" transactionID="6000000201" ibOrderID="7000000201" ibExecID="0000e0d5.0201.01.01" origTradeID="" levelOfDetail="EXECUTION" transactionType="ExchTrade" tradeDate="20251120" dateTime="20251120;160501" settleDateTarget="20251121" reportDate="20251120" buySell="SELL" openCloseIndicator="O" quantity="-3" tradePrice="9.4" tradeMoney="-2820" proceeds="2820" taxes="0" ibCommission="-6" ibCommissionCurrency="USD" netCash="2814" closePrice="9.5" cost="-2814" fifoPnlRealized="0" mtmPnl="-30" notes="" orderType="LMT" exchange="CBOE" />
+</Trades>
+<CashTransactions>
+<CashTransaction accountId="U9000002" acctAlias="GmbH Optionen" model="" currency="EUR" fxRateToBase="1" assetCategory="" symbol="" description="EUR CREDIT INT FOR NOV-2025" conid="" dateTime="20251203" settleDate="20251203" reportDate="20251203" amount="80.12" type="Broker Interest Received" transactionID="6000000202" actionID="" levelOfDetail="DETAIL" code="" />
+</CashTransactions>
+<Transfers>
+<Transfer accountId="U9000002" acctAlias="GmbH Optionen" model="" currency="EUR" fxRateToBase="1" assetCategory="CASH" symbol="--" description="Internal transfer to U9000003" conid="" type="INTERNAL" direction="OUT" date="20250715" dateTime="20250715" quantity="0" transferPrice="0" positionAmount="0" positionAmountInBase="0" cashTransfer="-20000" account="U9000003" accountName="Muster GmbH Aktien" transactionID="6000000203" />
+</Transfers>
+<ConversionRates>
+<ConversionRate reportDate="20251231" fromCurrency="USD" toCurrency="EUR" rate="0.8512" />
+</ConversionRates>
+</FlexStatement>
+<FlexStatement accountId="U9000003" fromDate="20250101" toDate="20251231" period="" whenGenerated="20260102;081733">
+<AccountInformation accountId="U9000003" acctAlias="GmbH Aktien" model="" currency="EUR" name="Muster GmbH" accountType="Corporation" customerType="Corporation" accountCapabilities="Margin" tradingPermissions="Stocks,Options" dateOpened="20220110" dateFunded="20220115" dateClosed="" masterName="Muster Advisor" primaryEmail="gmbh@example.com" />
+<EquitySummaryInBase>
+<EquitySummaryByReportDateInBase accountId="U9000003" acctAlias="GmbH Aktien" model="" currency="EUR" reportDate="20251231" cash="20000" stock="0" options="0" bonds="0" funds="0" interestAccruals="0" dividendAccruals="0" total="20000" totalLong="20000" totalShort="0" />
+</EquitySummaryInBase>
+<Transfers>
+<Transfer accountId="U9000003" acctAlias="GmbH Aktien" model="" currency="EUR" fxRateToBase="1" assetCategory="CASH" symbol="--" description="Internal transfer from U9000002" conid="" type="INTERNAL" direction="IN" date="20250715" dateTime="20250715" quantity="0" transferPrice="0" positionAmount="0" positionAmountInBase="0" cashTransfer="20000" account="U9000002" accountName="Muster GmbH Optionen" transactionID="6000000204" />
+</Transfers>
+<ConversionRates>
+<ConversionRate reportDate="20251231" fromCurrency="USD" toCurrency="EUR" rate="0.8512" />
+</ConversionRates>
+</FlexStatement>
+</FlexStatements>
+</FlexQueryResponse>

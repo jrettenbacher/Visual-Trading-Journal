@@ -13,16 +13,18 @@
   "dependencies": {
     "@vtj/core": "workspace:*",
     "@vtj/db": "workspace:*",
-    "pg-boss": "12.42.1",
+    "@vtj/flex": "workspace:*",
     "decimal.js": "10.6.0",
     "drizzle-orm": "0.45.4",
-    "pg": "8.23.1"
+    "pg": "8.23.1",
+    "pg-boss": "12.42.1"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",
     "tsx": "^4.20.0",
     "typescript": "6.0.3",
     "vitest": "5.1.2",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "@types/pg": "^8.15.0"
   }
 }
