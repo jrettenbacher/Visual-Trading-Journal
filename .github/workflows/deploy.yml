@@ -1,0 +1,109 @@
+name: Deploy Azure
+
+# Läuft nach grünem CI auf main oder manuell. Ohne eingerichtete Azure-Variablen
+# (siehe docs/azure-setup.md) wird der Lauf übersprungen.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      vars.AZURE_CLIENT_ID != '' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 60
+    env:
+      RG: ${{ vars.AZURE_RESOURCE_GROUP }}
+      AZURE_LOCATION: ${{ vars.AZURE_LOCATION || 'germanywestcentral' }}
+      IMAGE_TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
+      ALLOWED_SIGNUP_EMAILS: ${{ vars.ALLOWED_SIGNUP_EMAILS }}
+      BUDGET_CONTACT_EMAIL: ${{ vars.BUDGET_CONTACT_EMAIL }}
+      POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
+      BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+      TOKEN_ENCRYPTION_KEY: ${{ secrets.TOKEN_ENCRYPTION_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.IMAGE_TAG }}
+
+      - name: Anmeldung bei Azure (OIDC, ohne gespeichertes Passwort)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Grundlage ausrollen (Netz, Datenbank, Registry, Key Vault)
+        id: base
+        env:
+          DEPLOY_APPS: "false"
+        run: |
+          acr=$(az deployment group create -g "$RG" -n "base-${{ github.run_id }}" \
+            --parameters infra/main.bicepparam \
+            --query properties.outputs.acrName.value -o tsv)
+          echo "acr=$acr" >> "$GITHUB_OUTPUT"
+
+      - name: Images bauen und in die Registry schieben
+        run: |
+          az acr login -n "${{ steps.base.outputs.acr }}"
+          server=$(az acr show -n "${{ steps.base.outputs.acr }}" --query loginServer -o tsv)
+          for app in web worker; do
+            docker build -f "apps/$app/Dockerfile" -t "$server/vtj-$app:$IMAGE_TAG" .
+            docker push "$server/vtj-$app:$IMAGE_TAG"
+          done
+
+      - name: Web-App und Jobs ausrollen
+        id: apps
+        env:
+          DEPLOY_APPS: "true"
+        run: |
+          az deployment group create -g "$RG" -n "apps-${{ github.run_id }}" \
+            --parameters infra/main.bicepparam \
+            --query properties.outputs -o json > outputs.json
+          echo "web_url=$(jq -r .webUrl.value outputs.json)" >> "$GITHUB_OUTPUT"
+          echo "migrate_job=$(jq -r .migrateJobName.value outputs.json)" >> "$GITHUB_OUTPUT"
+          echo "nat_ip=$(jq -r .natPublicIp.value outputs.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Datenbankmigrationen
+        run: |
+          az extension add -n containerapp --upgrade -y >/dev/null
+          job="${{ steps.apps.outputs.migrate_job }}"
+          exec=$(az containerapp job start -n "$job" -g "$RG" --query name -o tsv)
+          for i in $(seq 1 60); do
+            status=$(az containerapp job execution show -n "$job" -g "$RG" --job-execution-name "$exec" --query properties.status -o tsv)
+            echo "Migration: $status"
+            case "$status" in
+              Succeeded) exit 0 ;;
+              Failed|Stopped|Degraded) exit 1 ;;
+            esac
+            sleep 10
+          done
+          exit 1
+
+      - name: Erreichbarkeit prüfen
+        run: |
+          url="${{ steps.apps.outputs.web_url }}"
+          for i in $(seq 1 30); do
+            if curl -fsS "$url/api/health"; then
+              echo
+              echo "### Ausgerollt" >> "$GITHUB_STEP_SUMMARY"
+              echo "- Web-App: $url" >> "$GITHUB_STEP_SUMMARY"
+              echo "- Feste ausgehende IP für die Flex-Tokens: ${{ steps.apps.outputs.nat_ip }}" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1

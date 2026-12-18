@@ -1,0 +1,75 @@
+# Visual Trading Journal
+
+Web-App, die mehrere Interactive-Brokers-Depots (Einzelkonten und Master-Konten mit
+Unterkonten) über den Flex Web Service täglich importiert und daraus Positionen, Trades,
+Optionen-Cashflows, FIFO-Ergebnisse und die Depotentwicklung in EUR oder USD berechnet.
+Gehostet auf Azure (Germany West Central), nur für den Eigentümer, Login mit Pflicht-2FA.
+Projektplan: https://claude.ai/artifact/4Cy7Ku16rYD7qpYZ2V9WKq
+
+## Aufbau
+
+- `apps/web`: Next.js 16 (App Router), Oberfläche und API, Better Auth (Passwort + TOTP)
+- `apps/worker`: pg-boss-Worker; Befehle `migrate`, `run-once` (Container Apps Job), `serve`
+- `packages/core`: reine Rechenlogik ohne Datenbank und Netzwerk (Geld, später FIFO, Lots)
+- `packages/db`: Drizzle-Schema, SQL-Migrationen in `packages/db/drizzle`
+- `infra`: Bicep für Azure, `bootstrap.sh` für die einmalige Einrichtung
+
+Workspace-Pakete werden nicht gebaut, sondern als TypeScript-Quellen importiert
+(Imports mit `.ts`-Endung). Next.js transpiliert sie, der Worker bündelt sie mit esbuild.
+
+## Befehle
+
+- `pnpm db:up` Postgres lokal per Docker Compose
+- `pnpm db:migrate` Migrationen anwenden
+- `pnpm db:generate` neue Migration aus dem Schema erzeugen (nie Migrationen von Hand ändern)
+- `pnpm dev` Web-App und Worker
+- `pnpm test` alle Tests (Datenbanktests brauchen `DATABASE_URL`)
+- `pnpm test:core` nur Rechenkern
+- `pnpm --filter @vtj/web test:e2e` Playwright (vorher `pnpm build`)
+- `pnpm lint` / `pnpm lint:fix` Biome
+- `pnpm typecheck`
+
+## Regeln für Geld
+
+- Beträge nie als `number`, immer `Decimal` mit Währung (`money()` aus `@vtj/core`).
+- In der Datenbank `numeric`, nie `real`/`double`.
+- Gerundet wird nur in der Anzeige. Zahlen im deutschen Format.
+- Vergangene Werte mit dem Kurs ihres Tages umrechnen, aktuelle mit dem Kurs des letzten Imports.
+
+## Regeln für Daten
+
+- Rohdaten (Flex-XML) nie ändern; Upserts nur über IBKR-IDs (tradeID, transactionID, conid).
+- Abgeleitete Tabellen (Lots, FIFO, Kampagnen) nur über den Rechenkern füllen; sie dürfen
+  jederzeit gelöscht und neu berechnet werden.
+- Nutzereingaben (Tags, Kommentare) hängen an stabilen IBKR-Schlüsseln, nicht an internen IDs.
+- Eine Flex-Verbindung liefert ein oder mehrere Depots; IBKR-Limits gelten je Token, deshalb
+  drosselt der Worker je Verbindung.
+
+## Fachbegriffe
+
+- Kampagne: alle Trades eines Basiswerts von der Eröffnung bis Aktien und Optionen auf null stehen.
+- Lot: offene oder geschlossene FIFO-Position mit Einstand.
+- Zuteilung: Short-Option wird ausgeübt, Aktien-Lot zum Strike entsteht.
+- Cashflow pro Aktie = Netto-Prämie nach Gebühren / (Kontrakte × Multiplikator).
+- Rendite Teilkapital = Cashflow pro Aktie / Strike.
+- Effektiver Einstand = (Einstand der Aktien − Summe Netto-Prämien der Kampagne) / Aktienanzahl.
+
+## Tests
+
+- Jede Änderung am Rechenkern braucht einen Fixture-Test; neue Flex-Fälle zuerst als Fixture.
+- Datenbanktests laufen in einer Transaktion mit Rollback.
+
+## Sicherheit
+
+- Keine Tokens, Kontonummern oder echten XML-Dateien ins Repo (das Repo ist öffentlich).
+  Fixtures nur über das Anonymisierungsskript (ab M1).
+- Flex-Tokens AES-256-GCM-verschlüsselt, Schlüssel aus Key Vault (`TOKEN_ENCRYPTION_KEY`).
+- 2FA ist Pflicht: geschützte Seiten nutzen `requireUser()` aus `apps/web/src/lib/session.ts`.
+- Registrierung nur für `ALLOWED_SIGNUP_EMAILS`.
+- Keine externen Skripte, Fonts oder CDNs (CSP in `apps/web/src/proxy.ts`).
+
+## UI
+
+- Dark Theme, Layout nach der UI-Referenz (linke Navigation Depot, Positionen, Trades, Bar;
+  Kopfzeile mit Depot- und Währungsumschalter, letztes Update, KPI-Leiste).
+- Deutsche Texte.
