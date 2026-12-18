@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 import { createDb, createPool, type Database, schema } from "@vtj/db";
 import {
   FLEX_SYNC_QUEUE_OPTIONS,
@@ -10,6 +11,10 @@ import { sql } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
 import { PgRateLimiter } from "./flex/pg-rate-limiter.ts";
 import { runFlexSync } from "./flex/sync.ts";
+=======
+import { createDb, createPool, type Database } from "@vtj/db";
+import { PgBoss } from "pg-boss";
+>>>>>>> origin/main
 import { type HeartbeatData, handleHeartbeat, QUEUES } from "./jobs.ts";
 
 export interface Worker {
@@ -18,6 +23,7 @@ export interface Worker {
   stop(): Promise<void>;
 }
 
+<<<<<<< HEAD
 export interface WorkerOptions {
   /** Für Tests: eigener fetch statt IBKR, kürzere Wartezeiten. */
   flexClient?: Partial<FlexClientOptions>;
@@ -29,19 +35,29 @@ export async function startWorker(
   connectionString: string,
   options: WorkerOptions = {},
 ): Promise<Worker> {
+=======
+export async function startWorker(connectionString: string): Promise<Worker> {
+>>>>>>> origin/main
   const pool = createPool(connectionString);
   const db = createDb(pool);
   const boss = new PgBoss({ connectionString, application_name: "vtj-worker" });
   boss.on("error", (err) => console.error("pg-boss", err));
   await boss.start();
 
+<<<<<<< HEAD
   await boss.createQueue(QUEUES.heartbeat);
   await boss.createQueue(QUEUES.flexSync, { ...FLEX_SYNC_QUEUE_OPTIONS });
+=======
+  for (const name of Object.values(QUEUES)) {
+    await boss.createQueue(name);
+  }
+>>>>>>> origin/main
 
   await boss.work<HeartbeatData>(QUEUES.heartbeat, async (jobs) => {
     for (const job of jobs) await handleHeartbeat(db, job.data);
   });
 
+<<<<<<< HEAD
   const client = new FlexClient({ limiter: new PgRateLimiter(db), ...options.flexClient });
   // Mehrere Verbindungen parallel; je Verbindung sorgt die Queue-Policy für höchstens einen Job.
   await boss.work<FlexSyncJob>(QUEUES.flexSync, { localConcurrency: 3 }, async ([job]) => {
@@ -71,6 +87,8 @@ export async function startWorker(
     }
   });
 
+=======
+>>>>>>> origin/main
   return {
     boss,
     db,
@@ -114,6 +132,7 @@ export async function waitForJobs(
     await new Promise((r) => setTimeout(r, 500));
   }
 }
+<<<<<<< HEAD
 
 /**
  * Wartet, bis eine Warteschlange nichts mehr zu tun hat: keine aktiven Jobs
@@ -138,3 +157,5 @@ export async function waitForQueueIdle(
     await new Promise((r) => setTimeout(r, 1_000));
   }
 }
+=======
+>>>>>>> origin/main
