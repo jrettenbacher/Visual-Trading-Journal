@@ -13,7 +13,6 @@ export async function runMigrations(
   connectionString = requireDatabaseUrl(),
   folder = process.env.MIGRATIONS_DIR ?? migrationsFolder,
 ): Promise<void> {
-<<<<<<< HEAD
   const client = new pg.Client({ connectionString });
   await client.connect();
   try {
@@ -22,12 +21,5 @@ export async function runMigrations(
     await migrate(drizzle(client), { migrationsFolder: folder });
   } finally {
     await client.end();
-=======
-  const pool = new pg.Pool({ connectionString, max: 1 });
-  try {
-    await migrate(drizzle(pool), { migrationsFolder: folder });
-  } finally {
-    await pool.end();
->>>>>>> origin/main
   }
 }

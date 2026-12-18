@@ -82,7 +82,6 @@ test("Registrierung, Pflicht-2FA und Login mit TOTP", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Depotübersicht" })).toBeVisible();
   await page.getByRole("link", { name: "Positionen" }).click();
   await expect(page).toHaveURL(/\/positionen$/);
-<<<<<<< HEAD
 
   // Flex-Verbindung anlegen: Eingaben werden geprüft, der Token verschlüsselt gespeichert
   // und das Laden der Historie für den Worker eingeplant.
@@ -118,6 +117,4 @@ test("Registrierung, Pflicht-2FA und Login mit TOTP", async ({ page }) => {
   } finally {
     await pool.end();
   }
-=======
->>>>>>> origin/main
 });

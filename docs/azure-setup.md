@@ -6,7 +6,6 @@ gespeichertes Azure-Passwort.
 
 ## Was angelegt wird
 
-<<<<<<< HEAD
 | Ressource                             | Zweck                                                         | Größe                    |
 | ------------------------------------- | ------------------------------------------------------------- | ------------------------ |
 | Container Apps Umgebung (im VNet)     | Laufzeit für Web-App und Jobs                                 | Consumption              |
@@ -19,20 +18,6 @@ gespeichertes Azure-Passwort.
 | Container Registry                    | Images                                                        | Basic                    |
 | Log Analytics                         | Logs                                                          | 30 Tage                  |
 | Budget                                | Warnung bei 80 % und bei erwarteten 100 % von 150 im Monat    |                          |
-=======
-| Ressource                             | Zweck                                                      | Größe                    |
-| ------------------------------------- | ---------------------------------------------------------- | ------------------------ |
-| Container Apps Umgebung (im VNet)     | Laufzeit für Web-App und Jobs                              | Consumption              |
-| Container App `vtj-prod-web`          | Web-App mit HTTPS-Zertifikat von Azure                     | 0,5 vCPU, 1 GB, 1 Replik |
-| Container Apps Job `vtj-prod-worker`  | täglicher Lauf 06:30 UTC (07:30 MEZ)                       | 0,5 vCPU, 1 GB           |
-| Container Apps Job `vtj-prod-migrate` | Datenbankmigrationen bei jedem Deployment                  | 0,25 vCPU                |
-| PostgreSQL Flexible Server 17         | Datenbank, nur im privaten Subnetz, Backups 14 Tage        | B1ms, 32 GB              |
-| Key Vault                             | Datenbank-URL, Auth-Geheimnis, Token-Schlüssel             | Standard                 |
-| NAT Gateway mit statischer IP         | eine feste ausgehende Adresse für die Flex-Tokens          | Standard                 |
-| Container Registry                    | Images                                                     | Basic                    |
-| Log Analytics                         | Logs                                                       | 30 Tage                  |
-| Budget                                | Warnung bei 80 % und bei erwarteten 100 % von 150 im Monat |                          |
->>>>>>> origin/main
 
 Alle Container nutzen eine Managed Identity; sie liest die Geheimnisse aus dem Key Vault
 und die Images aus der Registry.

@@ -7,13 +7,8 @@ param identityId string
 param keyVaultUri string
 param imageTag string
 param allowedSignupEmails string
-<<<<<<< HEAD
 @description('Cron in UTC. Alle 10 Minuten: arbeitet angeforderte Importe ab; der tägliche Import startet ab 07:30 Uhr deutscher Zeit einmal je Verbindung.')
 param workerSchedule string = '*/10 * * * *'
-=======
-@description('Cron in UTC. 06:30 UTC = 07:30 Uhr MEZ (im Sommer 08:30 MESZ).')
-param workerSchedule string = '30 6 * * *'
->>>>>>> origin/main
 
 var webImage = '${registryServer}/vtj-web:${imageTag}'
 var workerImage = '${registryServer}/vtj-worker:${imageTag}'

@@ -44,11 +44,7 @@ describe.skipIf(!url)("Schema Depots", () => {
       const userId = await createUser(db);
       const [conn] = await db
         .insert(schema.flexConnection)
-<<<<<<< HEAD
         .values({ userId, label: "Master", kind: "master", masterAccountId: "F0000001" })
-=======
-        .values({ userId, label: "Master", kind: "master" })
->>>>>>> origin/main
         .returning();
       const [master] = await db
         .insert(schema.brokerAccount)

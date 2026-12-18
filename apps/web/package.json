@@ -14,7 +14,6 @@
   "dependencies": {
     "@vtj/core": "workspace:*",
     "@vtj/db": "workspace:*",
-<<<<<<< HEAD
     "@vtj/flex": "workspace:*",
     "better-auth": "1.7.30",
     "drizzle-orm": "0.45.4",
@@ -24,14 +23,6 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "^4.6.7"
-=======
-    "better-auth": "1.7.30",
-    "drizzle-orm": "0.45.4",
-    "next": "16.5.1",
-    "qrcode.react": "4.2.0",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
->>>>>>> origin/main
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

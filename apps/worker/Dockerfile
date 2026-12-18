@@ -10,10 +10,7 @@ COPY apps/web/package.json apps/web/
 COPY apps/worker/package.json apps/worker/
 COPY packages/core/package.json packages/core/
 COPY packages/db/package.json packages/db/
-<<<<<<< HEAD
 COPY packages/flex/package.json packages/flex/
-=======
->>>>>>> origin/main
 RUN pnpm install --frozen-lockfile
 COPY packages packages
 COPY apps/worker apps/worker

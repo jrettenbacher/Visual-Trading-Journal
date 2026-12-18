@@ -23,10 +23,7 @@ export default defineConfig({
       BETTER_AUTH_URL: `http://localhost:${port}`,
       BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET ?? randomBytes(32).toString("hex"),
       ALLOWED_SIGNUP_EMAILS: "e2e@example.com",
-<<<<<<< HEAD
       TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("hex"),
-=======
->>>>>>> origin/main
       DATABASE_URL: process.env.DATABASE_URL ?? "postgres://vtj:vtj@localhost:5432/vtj",
     },
   },
