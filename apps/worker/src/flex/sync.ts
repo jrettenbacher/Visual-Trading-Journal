@@ -239,7 +239,7 @@ async function backfill(
     start = await earliestOpening(deps.db, connection.id);
     if (!start) {
       throw new IngestError(
-        "Eröffnungsdatum unbekannt: bitte an der Verbindung einen Beginn der Historie eintragen oder den Abschnitt Account Information in der Query aktivieren",
+        "Eröffnungsdatum unbekannt: IBKR liefert kein „Date Opened“. Bitte unter „Verbindung bearbeiten“ bei „Historie ab“ ein Datum eintragen (lieber zu früh als zu spät) oder in der Flex Query bei Account Information das Feld „Date Opened“ aktivieren.",
         "history-start",
       );
     }

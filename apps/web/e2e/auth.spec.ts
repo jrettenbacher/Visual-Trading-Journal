@@ -114,6 +114,32 @@ test("Registrierung, Pflicht-2FA und Login mit TOTP", async ({ page }) => {
       [rows[0].id],
     );
     expect(jobs.rows[0]?.data).toMatchObject({ mode: "backfill", trigger: "user" });
+
+    // Bearbeiten: Name und Beginn der Historie ändern.
+    await page.getByText("Verbindung bearbeiten", { exact: true }).click();
+    const edit = page.locator("details", { hasText: "Verbindung bearbeiten" });
+    await edit.getByLabel("Name").fill("E2E-GmbH");
+    await edit.getByLabel("Historie ab").fill("2022-01-01");
+    await edit.getByRole("button", { name: "Änderungen speichern" }).click();
+    await expect(page.getByRole("heading", { name: "E2E-GmbH" })).toBeVisible();
+    const edited = await pool.query(
+      "select label, history_start::text from flex_connection where id = $1",
+      [rows[0].id],
+    );
+    expect(edited.rows[0]).toEqual({ label: "E2E-GmbH", history_start: "2022-01-01" });
+
+    // Löschen nur mit Bestätigung.
+    await page.getByText("Verbindung löschen", { exact: true }).click();
+    const del = page
+      .locator("details")
+      .filter({ has: page.getByText("Verbindung löschen", { exact: true }) });
+    await del.getByLabel("Ja, diese Verbindung löschen").check();
+    await del.getByRole("button", { name: "Löschen" }).click();
+    await expect(page.getByRole("heading", { name: "E2E-GmbH" })).toHaveCount(0);
+    const left = await pool.query("select count(*)::int as n from flex_connection where id = $1", [
+      rows[0].id,
+    ]);
+    expect(left.rows[0].n).toBe(0);
   } finally {
     await pool.end();
   }
