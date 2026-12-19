@@ -5,7 +5,7 @@ import { encryptToken, type FlexSyncMode, tokenKeyFromEnv } from "@vtj/flex";
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { parseConnectionInput } from "@/lib/flex-connection-input";
+import { parseConnectionEdit, parseConnectionInput } from "@/lib/flex-connection-input";
 import { enqueueFlexSync } from "@/lib/queue";
 import { requireUser } from "@/lib/session";
 
@@ -120,4 +120,113 @@ export async function requestSync(_prev: ActionState, form: FormData): Promise<A
   return queued
     ? { ok: "Import ist geplant und startet innerhalb von 10 Minuten." }
     : { ok: "Für diese Verbindung wartet bereits ein Import." };
+}
+
+/**
+ * Ändert Name, Query-ID, Beginn der Historie und Token-Ablauf. Ändert sich der
+ * Beginn der Historie, wird der Backfill neu geplant (fertige Blöcke bleiben).
+ */
+export async function updateConnection(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const session = await requireUser();
+  const id = String(form.get("connectionId") ?? "");
+  const parsed = parseConnectionEdit(form);
+  if (!parsed.success) {
+    const fieldErrors: Record<string, string> = {};
+    for (const issue of parsed.error.issues)
+      fieldErrors[String(issue.path[0] ?? "form")] ??= issue.message;
+    return { error: "Bitte die markierten Felder prüfen.", fieldErrors };
+  }
+  const input = parsed.data;
+  const [current] = await db
+    .select()
+    .from(schema.flexConnection)
+    .where(
+      and(eq(schema.flexConnection.id, id), eq(schema.flexConnection.userId, session.user.id)),
+    );
+  if (!current) return { error: "Verbindung nicht gefunden." };
+
+  const historyChanged = current.historyStart !== input.historyStart;
+  const queryChanged = current.queryIds.activity !== input.queryId;
+  await db
+    .update(schema.flexConnection)
+    .set({
+      label: input.label,
+      queryIds: { ...current.queryIds, activity: input.queryId },
+      historyStart: input.historyStart,
+      tokenExpiresAt: input.tokenExpiresAt ? new Date(`${input.tokenExpiresAt}T00:00:00Z`) : null,
+      ...(historyChanged || queryChanged
+        ? {
+            backfillCompletedAt: null,
+            status: "new" as const,
+            lastError: null,
+            lastErrorCode: null,
+          }
+        : {}),
+    })
+    .where(eq(schema.flexConnection.id, id));
+  await db.insert(schema.auditLog).values({
+    userId: session.user.id,
+    action: "flex.connection.updated",
+    detail: { connectionId: id, historyChanged, queryChanged },
+  });
+  if (historyChanged || queryChanged) {
+    await enqueueFlexSync({ connectionId: id, mode: "backfill", trigger: "user" });
+  }
+  revalidatePath("/verbindungen");
+  return {
+    ok:
+      historyChanged || queryChanged
+        ? "Gespeichert. Die Historie wird im Hintergrund nachgeladen."
+        : "Gespeichert.",
+  };
+}
+
+/**
+ * Löscht eine Verbindung samt Token. Ohne Häkchen bleiben Depots und
+ * importierte Daten erhalten und werden von einer neuen Verbindung mit
+ * denselben Konten wieder übernommen; mit Häkchen wird alles gelöscht.
+ */
+export async function deleteConnection(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const session = await requireUser();
+  const id = String(form.get("connectionId") ?? "");
+  if (form.get("confirm") !== "on") return { error: "Bitte das Löschen bestätigen." };
+  const withData = form.get("withData") === "on";
+  const owned = and(
+    eq(schema.flexConnection.id, id),
+    eq(schema.flexConnection.userId, session.user.id),
+  );
+  const [conn] = await db
+    .select({ id: schema.flexConnection.id })
+    .from(schema.flexConnection)
+    .where(owned);
+  if (!conn) return { error: "Verbindung nicht gefunden." };
+
+  await db.transaction(async (tx) => {
+    if (withData) {
+      // Unterkonten zuerst, weil sie auf das Master-Konto zeigen.
+      const accounts = await tx
+        .select({ id: schema.brokerAccount.id, kind: schema.brokerAccount.kind })
+        .from(schema.brokerAccount)
+        .where(eq(schema.brokerAccount.flexConnectionId, id));
+      const order = [...accounts].sort(
+        (a, b) => (a.kind === "master" ? 1 : 0) - (b.kind === "master" ? 1 : 0),
+      );
+      for (const a of order)
+        await tx.delete(schema.brokerAccount).where(eq(schema.brokerAccount.id, a.id));
+      await tx.delete(schema.rawStatement).where(eq(schema.rawStatement.connectionId, id));
+    }
+    await tx.delete(schema.flexConnection).where(owned);
+    await tx.insert(schema.auditLog).values({
+      userId: session.user.id,
+      action: "flex.connection.deleted",
+      detail: { connectionId: id, withData },
+    });
+  });
+  revalidatePath("/verbindungen");
+  revalidatePath("/", "layout");
+  return {
+    ok: withData
+      ? "Verbindung und Daten gelöscht."
+      : "Verbindung gelöscht, Daten bleiben erhalten.",
+  };
 }

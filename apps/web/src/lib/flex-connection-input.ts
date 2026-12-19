@@ -64,3 +64,35 @@ export function parseConnectionInput(form: FormData) {
     tokenExpiresAt: get("tokenExpiresAt"),
   });
 }
+
+/** Eingaben beim Bearbeiten einer bestehenden Verbindung (Kontoart und Token bleiben). */
+export const connectionEditSchema = z.object({
+  label: z.string().trim().min(1, "Bitte einen Namen angeben").max(60, "Höchstens 60 Zeichen"),
+  queryId: z
+    .string()
+    .trim()
+    .regex(/^\d{3,12}$/, "Die Query-ID ist eine Zahl (Client Portal → Flex Queries)"),
+  historyStart: z
+    .string()
+    .optional()
+    .transform((v) => (v ? v : null))
+    .pipe(z.iso.date({ message: "Datum ungültig" }).nullable()),
+  tokenExpiresAt: z
+    .string()
+    .optional()
+    .transform((v) => (v ? v : null))
+    .pipe(z.iso.date({ message: "Datum ungültig" }).nullable()),
+});
+
+export function parseConnectionEdit(form: FormData) {
+  const get = (k: string) => {
+    const v = form.get(k);
+    return typeof v === "string" ? v : undefined;
+  };
+  return connectionEditSchema.safeParse({
+    label: get("label") ?? "",
+    queryId: get("queryId") ?? "",
+    historyStart: get("historyStart"),
+    tokenExpiresAt: get("tokenExpiresAt"),
+  });
+}

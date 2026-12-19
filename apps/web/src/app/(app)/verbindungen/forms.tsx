@@ -1,7 +1,14 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { type ActionState, createConnection, replaceToken, requestSync } from "./actions";
+import {
+  type ActionState,
+  createConnection,
+  deleteConnection,
+  replaceToken,
+  requestSync,
+  updateConnection,
+} from "./actions";
 
 const inputClass =
   "w-full rounded border border-border bg-bg px-3 py-2 text-sm outline-none focus:border-accent";
@@ -177,6 +184,109 @@ export function ReplaceTokenForm({ connectionId }: { connectionId: string }) {
           Speichern
         </button>
         <Message state={state} />
+      </form>
+    </details>
+  );
+}
+
+export interface EditableConnection {
+  id: string;
+  label: string;
+  queryId: string;
+  historyStart: string | null;
+  tokenExpiresAt: string | null;
+}
+
+export function EditConnectionForm({
+  connection,
+  open,
+}: {
+  connection: EditableConnection;
+  open: boolean;
+}) {
+  const [state, action, pending] = useActionState(updateConnection, {});
+  const fe = state.fieldErrors ?? {};
+  return (
+    <details className="text-sm" open={open}>
+      <summary className="cursor-pointer text-muted hover:text-white">
+        Verbindung bearbeiten
+      </summary>
+      <form action={action} className="mt-2 grid gap-3 md:grid-cols-2" autoComplete="off">
+        <input type="hidden" name="connectionId" value={connection.id} />
+        <Input
+          label="Name"
+          name="label"
+          defaultValue={connection.label}
+          error={fe.label}
+          required
+        />
+        <Input
+          label="Query-ID der Activity Flex Query"
+          name="queryId"
+          inputMode="numeric"
+          defaultValue={connection.queryId}
+          error={fe.queryId}
+          required
+        />
+        <Input
+          label="Historie ab"
+          name="historyStart"
+          type="date"
+          defaultValue={connection.historyStart ?? ""}
+          error={fe.historyStart}
+          hint="Leer: ab Kontoeröffnung laut IBKR. Zu früh ist unschädlich, Zeiträume ohne Bericht werden übersprungen."
+        />
+        <Input
+          label="Token gültig bis"
+          name="tokenExpiresAt"
+          type="date"
+          defaultValue={connection.tokenExpiresAt ?? ""}
+          error={fe.tokenExpiresAt}
+        />
+        <div className="flex items-center gap-4 md:col-span-2">
+          <button
+            type="submit"
+            disabled={pending}
+            className="rounded bg-accent px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+          >
+            Änderungen speichern
+          </button>
+          <Message state={state} />
+        </div>
+      </form>
+    </details>
+  );
+}
+
+export function DeleteConnectionForm({ connectionId }: { connectionId: string }) {
+  const [state, action, pending] = useActionState(deleteConnection, {});
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer text-muted hover:text-loss">Verbindung löschen</summary>
+      <form action={action} className="mt-2 space-y-2">
+        <input type="hidden" name="connectionId" value={connectionId} />
+        <label className="flex items-center gap-2">
+          <input type="checkbox" name="withData" />
+          <span>Depots und alle importierten Daten ebenfalls löschen</span>
+        </label>
+        <p className="text-xs text-muted">
+          Ohne Häkchen bleiben Depots und Daten erhalten und werden von einer neuen Verbindung mit
+          denselben Konten übernommen.
+        </p>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" name="confirm" required />
+          <span>Ja, diese Verbindung löschen</span>
+        </label>
+        <div className="flex items-center gap-4">
+          <button
+            type="submit"
+            disabled={pending}
+            className="rounded border border-loss px-3 py-1.5 text-xs text-loss hover:bg-loss/10 disabled:opacity-50"
+          >
+            Löschen
+          </button>
+          <Message state={state} />
+        </div>
       </form>
     </details>
   );

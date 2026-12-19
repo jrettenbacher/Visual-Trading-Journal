@@ -6,6 +6,9 @@
 /** Bericht wird noch erstellt: GetStatement später wiederholen. */
 export const STATEMENT_IN_PROGRESS = "1019";
 
+/** Für den angefragten Zeitraum gibt es keinen Bericht (z. B. vor Kontoeröffnung). */
+export const STATEMENT_NOT_AVAILABLE = "1003";
+
 /** Zu viele Anfragen für diesen Token (1 pro Sekunde, 10 pro Minute). */
 export const RATE_LIMITED = "1018";
 
