@@ -2,6 +2,7 @@ import { type Database, schema } from "@vtj/db";
 import {
   addDays,
   type DateRange,
+  daysInclusive,
   decryptToken,
   type FlexClient,
   FlexError,
@@ -28,9 +29,9 @@ import { finishRun, IngestError, ingestStatement } from "./ingest.ts";
  *           Eröffnungsdatum zu erfahren (siehe DISCOVERY_DAYS).
  *
  * Fehler 1003 (kein Bericht für den Zeitraum, z. B. vor Kontoeröffnung oder
- * vor der ersten Buchung) bricht den Backfill nicht ab: der Block wird als
- * fehlgeschlagen protokolliert, die übrigen Blöcke laufen weiter, und an der
- * Verbindung steht ein Hinweis.
+ * vor der ersten Buchung) bricht den Backfill nicht ab: der Block wird einmal
+ * halbiert neu versucht, Hälften ohne Bericht werden protokolliert, die
+ * übrigen Blöcke laufen weiter, und an der Verbindung steht ein Hinweis.
  *
  * Fehler, bei denen ein neuer Versuch nichts bringt (Token abgelaufen, falsche
  * Query, kaputte Datei), werden an der Verbindung vermerkt und beenden den Job
@@ -254,17 +255,38 @@ async function backfill(
       result.paused = true;
       return;
     }
-    try {
-      await importRange(block, "backfill");
-    } catch (err) {
-      if (!isNotAvailable(err)) throw err;
-      result.unavailable = [...(result.unavailable ?? []), block];
-    }
+    await importBlock(block, importRange, result);
   }
   await deps.db
     .update(schema.flexConnection)
     .set({ backfillCompletedAt: new Date() })
     .where(eq(schema.flexConnection.id, connection.id));
+}
+
+/**
+ * Lädt einen Block. Meldet IBKR 1003, wird der Block einmal halbiert: so
+ * zeigt sich, ob nur der Zeitraum zu lang war oder es wirklich keinen Bericht
+ * gibt. Hälften ohne Bericht werden vermerkt, nicht abgebrochen.
+ */
+async function importBlock(
+  block: DateRange,
+  importRange: ImportRange,
+  result: SyncResult,
+  canSplit = true,
+): Promise<void> {
+  try {
+    await importRange(block, "backfill");
+  } catch (err) {
+    if (!isNotAvailable(err)) throw err;
+    const days = daysInclusive(block.from, block.to);
+    if (canSplit && days > 1) {
+      const mid = addDays(block.from, Math.floor(days / 2) - 1);
+      await importBlock({ from: block.from, to: mid }, importRange, result, false);
+      await importBlock({ from: addDays(mid, 1), to: block.to }, importRange, result, false);
+      return;
+    }
+    result.unavailable = [...(result.unavailable ?? []), block];
+  }
 }
 
 async function markError(

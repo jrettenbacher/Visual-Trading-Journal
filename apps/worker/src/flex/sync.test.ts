@@ -195,7 +195,10 @@ describe.skipIf(!url)("Flex-Sync je Verbindung", () => {
           trigger: "test",
         },
       );
-      expect(res.unavailable).toEqual([{ from: "2024-01-01", to: "2024-12-30" }]);
+      expect(res.unavailable).toEqual([
+        { from: "2024-01-01", to: "2024-06-30" },
+        { from: "2024-07-01", to: "2024-12-30" },
+      ]);
       expect(res.imported).toEqual([
         { from: "2024-12-31", to: "2025-12-30" },
         { from: "2025-12-31", to: "2026-01-01" },
@@ -205,7 +208,38 @@ describe.skipIf(!url)("Flex-Sync je Verbindung", () => {
         .from(schema.flexConnection)
         .where(eq(schema.flexConnection.id, connection.id));
       expect(conn).toMatchObject({ status: "ok", lastErrorCode: "1003" });
-      expect(conn?.lastError).toMatch(/2024-01-01 bis 2024-12-30/);
+      expect(conn?.lastError).toMatch(/2024-01-01 bis 2024-06-30/);
+    });
+  });
+
+  it("halbiert einen Block, wenn IBKR den Zeitraum als zu lang ablehnt", async () => {
+    await inRollback(async (db) => {
+      const connection = await createConnection(db, { historyStart: "2024-01-01" });
+      const xml = readFixture("synthetic/single-account.xml");
+      const days = (fd: string, td: string) =>
+        (Date.parse(`${td.slice(0, 4)}-${td.slice(4, 6)}-${td.slice(6)}`) -
+          Date.parse(`${fd.slice(0, 4)}-${fd.slice(4, 6)}-${fd.slice(6)}`)) /
+          86_400_000 +
+        1;
+      // Angenommen, IBKR erlaubt höchstens 364 Tage je Abfrage.
+      const ibkr = fakeIbkr((fd, td) =>
+        fd && td && days(fd, td) > 364
+          ? { error: "1003" }
+          : xml.replace("20260102;081500", `${fd}${td}`.slice(0, 8)),
+      );
+      const res = await runFlexSync(
+        { db, client: ibkr.client, tokenKey, today: () => "2026-01-02" },
+        {
+          connectionId: connection.id,
+          mode: "backfill",
+          trigger: "test",
+        },
+      );
+      expect(res.unavailable).toBeUndefined();
+      expect(res.imported.slice(0, 2)).toEqual([
+        { from: "2024-01-01", to: "2024-06-30" },
+        { from: "2024-07-01", to: "2024-12-30" },
+      ]);
     });
   });
 
