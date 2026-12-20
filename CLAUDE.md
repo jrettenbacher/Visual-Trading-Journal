@@ -15,7 +15,7 @@ Projektplan: https://claude.ai/artifact/4Cy7Ku16rYD7qpYZ2V9WKq
   Journal (Stimmung, Kommentar, Risikoklasse, Branche) in `position_note`/`trade_note`
   (`packages/db/src/schema/journal.ts`), geladen je Anfrage über `loadJournal()`, gespeichert per
   Server Action (`app/(app)/journal-actions.ts`); Filter und CSV-Export (`/api/export/<bereich>`)
-  teilen sich die Zeilenauswahl in `lib/journal-views.ts'
+  teilen sich die Zeilenauswahl in `lib/journal-views.ts`
 - `apps/worker`: pg-boss-Worker; Befehle `migrate`, `run-once` (Container Apps Job), `serve`,
   `recompute`, `import-file <email> <datei.xml …>` (lokale Daten/E2E); rechnet nach jedem vollständigen Import Lots, Schließungen, Kampagnen und den
   Abgleich mit IBKR neu (`apps/worker/src/core/recompute.ts`, Tabellen in `schema/derived.ts`)
