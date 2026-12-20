@@ -26,7 +26,7 @@ export function ExpandableRows({
               aria-expanded={open}
               aria-label={open ? "Teilausführungen zuklappen" : "Teilausführungen aufklappen"}
               onClick={() => setOpen((o) => !o)}
-              className="text-muted hover:text-white"
+              className="text-muted hover:text-ink"
             >
               {open ? "▾" : "▸"}
             </button>

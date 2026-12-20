@@ -11,7 +11,7 @@ import {
 } from "./actions";
 
 const inputClass =
-  "w-full rounded border border-border bg-bg px-3 py-2 text-sm outline-none focus:border-accent";
+  "w-full rounded border border-border-strong bg-bg px-3 py-2 text-sm outline-none focus:border-gold";
 
 function Message({ state }: { state: ActionState }) {
   if (state.error) {
@@ -125,7 +125,7 @@ export function NewConnectionForm() {
         <button
           type="submit"
           disabled={pending}
-          className="rounded bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
+          className="rounded bg-gold px-4 py-2 text-sm font-display font-semibold text-on-gold hover:bg-gold-hover disabled:opacity-50"
         >
           Verbindung speichern
         </button>
@@ -144,7 +144,7 @@ export function SyncButtons({
 }) {
   const [state, action, pending] = useActionState(requestSync, {});
   const button =
-    "rounded border border-border px-3 py-1.5 text-xs hover:border-accent disabled:opacity-50";
+    "rounded border border-border-strong px-3 py-1.5 text-xs hover:border-gold disabled:opacity-50";
   return (
     <form action={action} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="connectionId" value={connectionId} />
@@ -174,7 +174,7 @@ export function ReplaceTokenForm({ connectionId }: { connectionId: string }) {
   const [state, action, pending] = useActionState(replaceToken, {});
   return (
     <details className="text-sm">
-      <summary className="cursor-pointer text-muted hover:text-white">Token ersetzen</summary>
+      <summary className="cursor-pointer text-muted hover:text-ink">Token ersetzen</summary>
       <form action={action} className="mt-2 flex flex-wrap items-end gap-2" autoComplete="off">
         <input type="hidden" name="connectionId" value={connectionId} />
         <label className="block">
@@ -188,7 +188,7 @@ export function ReplaceTokenForm({ connectionId }: { connectionId: string }) {
         <button
           type="submit"
           disabled={pending}
-          className="rounded bg-accent px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+          className="rounded bg-gold px-3 py-2 text-xs font-display font-semibold text-on-gold hover:bg-gold-hover disabled:opacity-50"
         >
           Speichern
         </button>
@@ -217,9 +217,7 @@ export function EditConnectionForm({
   const fe = state.fieldErrors ?? {};
   return (
     <details className="text-sm" open={open}>
-      <summary className="cursor-pointer text-muted hover:text-white">
-        Verbindung bearbeiten
-      </summary>
+      <summary className="cursor-pointer text-muted hover:text-ink">Verbindung bearbeiten</summary>
       <form action={action} className="mt-2 grid gap-3 md:grid-cols-2" autoComplete="off">
         <input type="hidden" name="connectionId" value={connection.id} />
         <Input
@@ -256,7 +254,7 @@ export function EditConnectionForm({
           <button
             type="submit"
             disabled={pending}
-            className="rounded bg-accent px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+            className="rounded bg-gold px-3 py-2 text-xs font-display font-semibold text-on-gold hover:bg-gold-hover disabled:opacity-50"
           >
             Änderungen speichern
           </button>

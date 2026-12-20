@@ -81,7 +81,7 @@ export function SetupTwoFactor() {
         </div>
         <p className="mb-4 break-all text-xs text-muted">
           Schlüssel zur manuellen Eingabe:{" "}
-          <code data-testid="totp-secret" className="text-white">
+          <code data-testid="totp-secret" className="text-ink">
             {secretFromUri(step.totpURI)}
           </code>
         </p>
@@ -116,7 +116,7 @@ export function SetupTwoFactor() {
       <button
         type="button"
         onClick={() => router.push("/")}
-        className="w-full rounded bg-accent px-3 py-2 font-medium text-white hover:opacity-90"
+        className="w-full rounded bg-gold px-3 py-2 font-display font-semibold text-on-gold hover:bg-gold-hover"
       >
         Codes gesichert, weiter
       </button>

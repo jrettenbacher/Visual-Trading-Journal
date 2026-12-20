@@ -34,7 +34,7 @@ export function ViewSwitcher({
         disabled={options.length === 0 || pending}
         value={current ?? ""}
         onChange={(e) => run(() => selectView(e.target.value))}
-        className="max-w-56 rounded bg-transparent font-semibold text-white disabled:text-muted"
+        className="max-w-56 rounded bg-transparent font-display font-semibold text-ink disabled:text-muted"
       >
         {options.length === 0 ? (
           <option value="">Kein Depot verbunden</option>
@@ -51,7 +51,7 @@ export function ViewSwitcher({
         disabled={!current || pending}
         value={currency}
         onChange={(e) => run(() => selectCurrency(e.target.value))}
-        className="rounded bg-transparent font-semibold text-white disabled:text-muted"
+        className="rounded bg-transparent font-display font-semibold text-ink disabled:text-muted"
       >
         <option value="EUR" className="bg-nav">
           EUR
@@ -70,7 +70,7 @@ export function ViewSwitcher({
             setNotice(await refreshView());
           })
         }
-        className={`text-base text-muted hover:text-white disabled:opacity-50 ${pending ? "animate-spin" : ""}`}
+        className={`text-base text-muted hover:text-ink disabled:opacity-50 ${pending ? "animate-spin" : ""}`}
       >
         ↻
       </button>

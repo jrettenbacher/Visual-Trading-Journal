@@ -26,7 +26,7 @@ export function Nav() {
             key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}
-            className={`px-5 py-2.5 ${i === ITEMS.length ? "mt-6 border-t border-border" : ""} ${active ? "bg-panel text-white" : "text-muted hover:text-white"}`}
+            className={`border-l-2 px-5 py-2.5 ${i === ITEMS.length ? "mt-6" : ""} ${active ? "border-gold bg-raised font-medium text-ink" : "border-transparent text-muted hover:bg-raised/60 hover:text-ink"}`}
           >
             {item.label}
           </Link>

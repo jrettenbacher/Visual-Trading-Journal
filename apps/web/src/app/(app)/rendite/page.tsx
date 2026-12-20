@@ -90,7 +90,7 @@ export default async function PerformancePage({
               key={x.key}
               href={`/rendite?gruppe=${x.key}`}
               aria-current={x.key === grouping ? "true" : undefined}
-              className={`rounded px-2 py-1 ${x.key === grouping ? "bg-nav text-white" : "text-muted hover:text-white"}`}
+              className={`rounded border px-2 py-1 ${x.key === grouping ? "border-gold bg-raised text-ink" : "border-transparent text-muted hover:text-ink"}`}
             >
               {x.label}
             </Link>
@@ -107,7 +107,7 @@ export default async function PerformancePage({
             label="Depotwert im Zeitverlauf, Punkte markieren Ein- und Auszahlungen"
           />
           <p className="mt-1 text-[11px] text-muted">
-            <span className="mr-1 inline-block size-2 rounded-full bg-[#00a888]" />
+            <span className="mr-1 inline-block size-2 rounded-full bg-info" />
             Ein- und Auszahlungen
           </p>
         </Panel>

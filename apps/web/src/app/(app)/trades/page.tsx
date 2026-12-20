@@ -25,7 +25,7 @@ export default async function TradesPage({
   ]);
   const header = (
     <div className="mb-3 flex items-center justify-between gap-4">
-      <h1 className="text-lg font-semibold">Trades</h1>
+      <h1 className="font-display text-lg font-semibold">Trades</h1>
       <div className="flex items-center gap-2">
         <FilterBar
           q={filters.q}

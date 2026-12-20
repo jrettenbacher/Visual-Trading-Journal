@@ -4,8 +4,35 @@
  * kommen fertig formatiert als Text.
  */
 
-export const SERIES = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef"];
-export const OTHER_COLOR = "#6b7088";
+/**
+ * Farben des ix-Designsystems für SVG-Attribute (dort greifen keine
+ * CSS-Variablen). Werte wie in globals.css bzw. design/ix-investment-tokens.json.
+ */
+export const IX = {
+  gold: "#c39754",
+  goldLight: "#e2c48a",
+  ink: "#efeff1",
+  muted: "#a3a3a5",
+  line: "#22364a",
+  lineStrong: "#3e5871",
+  surface: "#0f1b26",
+  positive: "#3fb27f",
+  negative: "#e0605a",
+  warning: "#e8a33d",
+  info: "#6fa3d8",
+} as const;
+
+/** Reihenfolge der Diagrammfarben: Gold-, Info- und Silberstufen der Markenpalette. */
+export const SERIES = [
+  IX.gold, // gold-500
+  IX.info, // info
+  "#d4d5d8", // silver-200
+  "#ebd8b0", // gold-200
+  "#2d5f92", // info (hell)
+  "#9a7438", // gold-700
+  "#8e939a", // line-strong (hell)
+];
+export const OTHER_COLOR = "#5e636a"; // silver-600
 
 export interface Slice {
   label: string;
@@ -124,7 +151,7 @@ export function Gauge({
     -Math.PI / 2 + ((Math.min(Math.max(v, min), max) - min) / (max - min)) * Math.PI;
   let from = min;
   const zoneColor =
-    value == null ? "#8f94ad" : (zones.find((z) => value <= z.to)?.color ?? zones.at(-1)?.color);
+    value == null ? IX.muted : (zones.find((z) => value <= z.to)?.color ?? zones.at(-1)?.color);
   return (
     <svg
       width={w}
@@ -161,20 +188,20 @@ export function Gauge({
           y1={cy}
           x2={cx + (r - 16) * Math.sin(toAngle(value))}
           y2={cy - (r - 16) * Math.cos(toAngle(value))}
-          stroke="#e5e7eb"
+          stroke={IX.ink}
           strokeWidth={2}
           strokeLinecap="round"
         />
       ) : null}
-      <circle cx={cx} cy={cy} r={4} fill="#e5e7eb" />
-      <text x={cx} y={cy + 22} textAnchor="middle" className="fill-gray-200 text-[13px]">
+      <circle cx={cx} cy={cy} r={4} fill={IX.ink} />
+      <text x={cx} y={cy + 22} textAnchor="middle" className="fill-ink text-[13px]">
         {label}
       </text>
       <text
         x={cx}
         y={cy + 42}
         textAnchor="middle"
-        className="text-[16px] font-semibold"
+        className="font-display text-[16px] font-semibold"
         fill={zoneColor}
       >
         {display}

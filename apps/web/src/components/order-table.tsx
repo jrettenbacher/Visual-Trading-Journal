@@ -11,8 +11,8 @@ import { Amount, InstrumentPill, Pct, Pill, rowClass, tableClass, td, th } from 
 const ZERO = new Decimal(0);
 
 const ACTION: Record<OrderRow["action"], { label: string; cls: string }> = {
-  buy: { label: "Buy", cls: "bg-white/10 text-gray-200" },
-  sell: { label: "Sell", cls: "bg-white/10 text-gray-200" },
+  buy: { label: "Buy", cls: "bg-raised text-ink" },
+  sell: { label: "Sell", cls: "bg-raised text-ink" },
   expired: { label: "Verfallen", cls: "bg-gain/15 text-gain" },
   assigned: { label: "Zugeteilt", cls: "bg-loss/20 text-loss" },
   exercised: { label: "Ausgeübt", cls: "bg-loss/20 text-loss" },
@@ -27,16 +27,14 @@ function ActionCell({ o }: { o: OrderRow }) {
       <Pill className={a.cls}>{a.label}</Pill>
       {o.executions.some(isSyntheticExpiry) ? (
         <span
-          className="text-amber-300"
+          className="text-warning"
           title="Die Verfalls- bzw. Zuteilungsbuchung fehlt in den IBKR-Daten; der Verfall wurde angenommen."
         >
           angenommen
         </span>
       ) : null}
       {linkedStock ? (
-        <Pill className="bg-white/10 text-gray-200">
-          {o.quantity.isNegative() ? "Sell" : "Buy"}
-        </Pill>
+        <Pill className="bg-raised text-ink">{o.quantity.isNegative() ? "Sell" : "Buy"}</Pill>
       ) : null}
       {o.action === "buy" || o.action === "sell" ? (
         <span
@@ -134,7 +132,7 @@ export function OrderTable({
             const note = journal.trades.get(noteKey("order", refKey)) ?? EMPTY_TRADE;
             const details = o.partial
               ? o.executions.map((e) => (
-                  <tr key={e.key} className="border-t border-border/50 bg-black/20 text-muted">
+                  <tr key={e.key} className="border-t border-border/50 bg-bg/60 text-muted">
                     <td className={td} />
                     <td className={td} />
                     <td className={td}>{fmtTime(e.dateTime) || e.tradeDate}</td>
@@ -165,7 +163,7 @@ export function OrderTable({
                           muted={muted}
                         />
                         <div>
-                          <div className={muted ? "" : "text-accent"}>{instrumentLabel(o)}</div>
+                          <div className={muted ? "" : "text-info"}>{instrumentLabel(o)}</div>
                           {opt && o.instrument.expiry ? (
                             <div className="text-[11px] text-muted">
                               {fmtExpiry(o.instrument.expiry, today)}
@@ -210,10 +208,10 @@ export function OrderTable({
                     <td className={`${td} text-right`}>
                       <Amount value={o.realized} currency={ccyT} dash />
                     </td>
-                    <td className={`${td} text-center text-gray-200`}>
+                    <td className={`${td} text-center text-ink`}>
                       <MoodPicker kind="order" refKey={refKey} initial={note.mood} />
                     </td>
-                    <td className={`${td} text-gray-200`}>
+                    <td className={`${td} text-ink`}>
                       <CommentField kind="order" refKey={refKey} initial={note.comment} />
                     </td>
                   </>
@@ -229,7 +227,7 @@ export function OrderTable({
               <td className={td}>Summe</td>
               <td colSpan={3} className={td}>
                 {incomplete ? (
-                  <span className="text-[11px] font-normal text-amber-300">
+                  <span className="text-[11px] font-normal text-warning">
                     Kurse fehlen, Summe unvollständig
                   </span>
                 ) : null}

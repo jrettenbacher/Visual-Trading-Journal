@@ -144,7 +144,7 @@ export function MoodPicker({
         aria-controls={open ? listId : undefined}
         aria-label={`Stimmung: ${moodOf(mood)?.value ?? NO_MOOD_LABEL}`}
         onClick={toggle}
-        className="rounded px-2 py-0.5 hover:bg-white/10"
+        className="rounded px-2 py-0.5 hover:bg-raised"
         data-testid="mood-button"
       >
         <MoodLabel mood={mood} />
@@ -159,7 +159,7 @@ export function MoodPicker({
           tabIndex={-1}
           onKeyDown={onMenuKey}
           style={{ top: pos.top, left: pos.left }}
-          className="fixed z-50 w-28 rounded border border-border bg-nav py-1 shadow-xl"
+          className="fixed z-50 w-28 rounded border border-border bg-nav py-1 shadow-float"
         >
           {options.map((v) => {
             const m = moodOf(v);
@@ -170,8 +170,8 @@ export function MoodPicker({
                 role="option"
                 aria-selected={v === mood}
                 onClick={() => choose(v)}
-                className={`flex h-8 w-full items-center gap-3 px-4 text-left text-sm hover:bg-white/10 focus:bg-white/10 focus:outline-none ${
-                  v === mood ? "bg-white/5" : ""
+                className={`flex h-8 w-full items-center gap-3 px-4 text-left text-sm hover:bg-raised focus:bg-raised focus:outline-none ${
+                  v === mood ? "bg-raised" : ""
                 } ${m ? "" : "justify-center font-semibold"}`}
               >
                 {m ? (
@@ -262,7 +262,7 @@ export function CommentField({
             commit(e.currentTarget.value);
           }
         }}
-        className="w-64 min-w-full rounded border border-accent bg-nav px-2 py-1 text-xs"
+        className="w-64 min-w-full rounded border border-gold bg-bg px-2 py-1 text-xs"
         placeholder="Kommentar (Umschalt+Enter für neue Zeile)"
       />
     );
@@ -277,7 +277,7 @@ export function CommentField({
         }}
         aria-label={value ? `Kommentar bearbeiten: ${value}` : "Kommentar hinzufügen"}
         title={value || "Kommentar hinzufügen"}
-        className={`group block max-w-72 min-w-16 truncate rounded px-1 py-0.5 text-left hover:bg-white/10 ${
+        className={`group block max-w-72 min-w-16 truncate rounded px-1 py-0.5 text-left hover:bg-raised ${
           value ? "" : "text-muted"
         }`}
         data-testid="comment-button"
@@ -370,7 +370,7 @@ export function ChoiceField({
               commit(e.currentTarget.value);
             }
           }}
-          className="w-40 rounded border border-accent bg-nav px-2 py-0.5 text-xs"
+          className="w-40 rounded border border-gold bg-bg px-2 py-0.5 text-xs"
         />
         <datalist id={listId}>
           {options.map((o) => (
@@ -389,7 +389,7 @@ export function ChoiceField({
           setEditing(true);
         }}
         aria-label={`${label} für ${symbol}: ${value || "k.A."}`}
-        className={`rounded px-2 py-0.5 hover:bg-white/10 ${value ? "font-semibold" : "text-muted"}`}
+        className={`rounded px-2 py-0.5 hover:bg-raised ${value ? "font-semibold" : "text-muted"}`}
         data-testid={`${field}-button`}
       >
         {value || "k.A."}

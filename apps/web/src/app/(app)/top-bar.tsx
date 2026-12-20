@@ -35,7 +35,7 @@ export function TopBar({
       </div>
       {portfolio ? <KpiStrip portfolio={portfolio} /> : null}
       {portfolio?.currencyFallback ? (
-        <span className="text-[11px] text-amber-300">
+        <span className="text-[11px] text-warning">
           Keine Kurse nach {selection.currency}, Anzeige in {portfolio.currency}
         </span>
       ) : null}

@@ -1,14 +1,38 @@
 @import "tailwindcss";
+/* Schriften selbst gehostet (CSP: keine externen Fonts), Lizenz OFL-1.1. */
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/montserrat";
 
+/*
+ * Designsystem der ix investment GmbH, dunkles Thema.
+ * Quelle der Werte: design/ix-investment-tokens.json. Token-Namen der bisherigen Oberfläche
+ * (bg, panel, nav, border, muted, gain, loss) bleiben, nur die Werte sind neu.
+ */
 @theme {
-  --color-bg: #141627;
-  --color-panel: #1c1f33;
-  --color-nav: #23263b;
-  --color-border: #2c3048;
-  --color-muted: #8f94ad;
-  --color-accent: #3b82f6;
-  --color-gain: #22c55e;
-  --color-loss: #ef4444;
+  --color-bg: #060d13; /* navy-950 */
+  --color-panel: #0f1b26; /* surface, navy-900 */
+  --color-nav: #0f1b26; /* surface */
+  --color-raised: #172634; /* surface-raised, navy-800 */
+  --color-border: #22364a; /* line, navy-700 */
+  --color-border-strong: #3e5871; /* line-strong, navy-500 */
+  --color-ink: #efeff1; /* white-50 */
+  --color-muted: #a3a3a5; /* ink-muted, silver-400 */
+  --color-silver: #d4d5d8; /* silver-200 */
+  --color-gold: #c39754; /* gold-500 */
+  --color-gold-hover: #e2c48a; /* gold-300 */
+  --color-gold-text: #e2c48a; /* gold-text */
+  --color-on-gold: #060d13;
+  --color-gain: #3fb27f; /* positive */
+  --color-loss: #e0605a; /* negative */
+  --color-warning: #e8a33d;
+  --color-info: #6fa3d8;
+
+  --font-sans: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Montserrat Variable", Montserrat, "Helvetica Neue", Arial, sans-serif;
+
+  --radius-badge: 3px; /* radius-sm */
+
+  --shadow-float: 0 18px 40px rgba(0, 0, 0, 0.45);
 }
 
 html {
@@ -17,7 +41,17 @@ html {
 
 body {
   background: var(--color-bg);
-  color: #e5e7eb;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
+}
+
+/* Fokusring laut Designsystem: 2 px gold-hover, Abstand 2 px. */
+:focus-visible {
+  outline: 2px solid var(--color-gold-hover);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-gold) 40%, transparent);
 }

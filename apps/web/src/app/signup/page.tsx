@@ -51,7 +51,7 @@ export default function SignupPage() {
       </form>
       <p className="mt-4 text-center text-sm text-muted">
         Schon registriert?{" "}
-        <Link className="text-accent" href="/login">
+        <Link className="text-gold-text hover:text-gold" href="/login">
           Anmelden
         </Link>
       </p>

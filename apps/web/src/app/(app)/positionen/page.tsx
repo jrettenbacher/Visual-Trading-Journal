@@ -57,7 +57,7 @@ export default async function OpenPositionsPage({
         <Tabs items={POSITION_TABS} active="/positionen" />
         <EmptyState>
           Noch kein Depot verbunden. Lege unter{" "}
-          <Link className="text-accent" href="/verbindungen">
+          <Link className="text-gold-text hover:text-gold" href="/verbindungen">
             Verbindungen
           </Link>{" "}
           eine Flex-Verbindung an.
@@ -164,12 +164,12 @@ export default async function OpenPositionsPage({
     return (
       <tr key={c.id} className={rowClass}>
         <td className={td}>
-          <Link className="text-accent" href={`/trades?q=${encodeURIComponent(c.symbol)}`}>
+          <Link className="text-info" href={`/trades?q=${encodeURIComponent(c.symbol)}`}>
             {c.symbol}
           </Link>
           {rowDiffs.length ? (
             <span
-              className="ml-1 text-amber-300"
+              className="ml-1 text-warning"
               title={`Weicht von IBKR ab: ${rowDiffs
                 .map(
                   (d) =>
@@ -303,7 +303,7 @@ export default async function OpenPositionsPage({
       </div>
       {diffs.length || assumed.length || splits.length || warnings.length ? (
         <details
-          className="mb-3 rounded border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+          className="mb-3 rounded border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning"
           data-testid="ibkr-diffs"
         >
           <summary className="cursor-pointer">
@@ -473,7 +473,7 @@ export default async function OpenPositionsPage({
       </div>
 
       <div className="mt-6 mb-2 flex items-center gap-3">
-        <h2 className="text-sm font-semibold">kürzliche Trades</h2>
+        <h2 className="font-display text-sm font-semibold">kürzliche Trades</h2>
         <nav aria-label="Zeitraum" className="flex gap-1 text-xs">
           {RECENT_DAYS.map((d) => (
             <Link
@@ -482,7 +482,7 @@ export default async function OpenPositionsPage({
                 Object.entries({ ...filters, tage: String(d) }).filter(([, v]) => v),
               ).toString()}`}
               aria-current={d === days ? "true" : undefined}
-              className={`rounded px-2 py-1 ${d === days ? "bg-nav text-white" : "text-muted hover:text-white"}`}
+              className={`rounded border px-2 py-1 ${d === days ? "border-gold bg-raised text-ink" : "border-transparent text-muted hover:text-ink"}`}
             >
               {d} Tage
             </Link>
@@ -490,7 +490,10 @@ export default async function OpenPositionsPage({
         </nav>
       </div>
       <OrderTable orders={recent} portfolio={p} today={t} journal={journal} />
-      <Link href="/trades" className="mt-2 inline-block text-xs font-semibold text-accent">
+      <Link
+        href="/trades"
+        className="mt-2 inline-block text-xs font-semibold text-gold-text hover:text-gold"
+      >
         » alle Trades ansehen
       </Link>
     </>

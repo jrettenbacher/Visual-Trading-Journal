@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { IxLogo } from "@/components/logo";
 import { getPortfolio, getSelection } from "@/lib/portfolio";
 import { requireUser } from "@/lib/session";
 import { Nav } from "./nav";
@@ -15,13 +16,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen">
-      <aside className="w-44 shrink-0 bg-nav">
-        <div className="px-5 py-4 text-xs font-semibold uppercase leading-tight tracking-widest">
-          Visual
-          <br />
-          Trading
-          <br />
-          Journal
+      <aside className="w-52 shrink-0 border-r border-border bg-nav">
+        <div className="border-b border-border px-5 pt-5 pb-4">
+          <IxLogo />
         </div>
         <Nav />
       </aside>

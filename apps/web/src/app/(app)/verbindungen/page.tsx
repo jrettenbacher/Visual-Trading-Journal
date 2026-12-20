@@ -22,7 +22,7 @@ const date = new Intl.DateTimeFormat("de-DE", { dateStyle: "short", timeZone: "U
 const formatIsoDate = (d: string | null) => (d ? date.format(new Date(`${d}T00:00:00Z`)) : "–");
 
 const STATUS: Record<string, { label: string; className: string }> = {
-  new: { label: "Neu", className: "bg-border text-white" },
+  new: { label: "Neu", className: "bg-border text-ink" },
   ok: { label: "Verbunden", className: "bg-gain/20 text-gain" },
   error: { label: "Fehler", className: "bg-loss/20 text-loss" },
 };
@@ -57,7 +57,7 @@ export default async function ConnectionsPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-base font-semibold">IBKR-Verbindungen</h1>
+      <h1 className="font-display text-base font-semibold">IBKR-Verbindungen</h1>
 
       {connections.length === 0 ? (
         <p className="text-sm text-muted">
@@ -89,7 +89,7 @@ export default async function ConnectionsPage() {
         return (
           <section key={c.id} className="space-y-4 rounded border border-border bg-panel p-4">
             <header className="flex flex-wrap items-center gap-3">
-              <h2 className="font-semibold">{c.label}</h2>
+              <h2 className="font-display font-semibold">{c.label}</h2>
               <span className={`rounded px-2 py-0.5 text-xs ${status.className}`}>
                 {status.label}
               </span>
@@ -108,7 +108,7 @@ export default async function ConnectionsPage() {
               </p>
             ) : null}
             {expiresInDays !== null && expiresInDays <= 14 ? (
-              <p className="rounded border border-amber-500/40 bg-amber-500/10 p-2 text-sm text-amber-300">
+              <p className="rounded border border-warning/40 bg-warning/10 p-2 text-sm text-warning">
                 {expiresInDays < 0
                   ? "Der Flex-Token ist abgelaufen."
                   : `Der Flex-Token läuft in ${expiresInDays} Tagen ab.`}{" "}
@@ -158,7 +158,7 @@ export default async function ConnectionsPage() {
 
             {connRuns.length ? (
               <details className="text-sm">
-                <summary className="cursor-pointer text-muted hover:text-white">
+                <summary className="cursor-pointer text-muted hover:text-ink">
                   Letzte Abrufe
                 </summary>
                 <table className="mt-2 w-full text-xs">
@@ -203,7 +203,7 @@ export default async function ConnectionsPage() {
       })}
 
       <section className="space-y-4 rounded border border-border bg-panel p-4">
-        <h2 className="font-semibold">Neue Verbindung</h2>
+        <h2 className="font-display font-semibold">Neue Verbindung</h2>
         <p className="text-sm text-muted">
           Je IBKR-Login eine Activity Flex Query (XML, Datumsformat yyyyMMdd) mit den Abschnitten
           Account Information, Net Asset Value, Change in NAV, Open Positions, Trades (Executions
