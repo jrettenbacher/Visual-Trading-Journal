@@ -19,7 +19,8 @@ export interface Analysis {
 export function analyze(input: CoreInput): Analysis {
   // Optionen, die laut FIFO nach ihrem Verfallstag noch offen wären, fehlt
   // die Verfalls- bzw. Zuteilungsbuchung: als verfallen schließen.
-  const first = runFifo(input.executions, input.positionTransfers);
+  const splits = input.splits ?? [];
+  const first = runFifo(input.executions, input.positionTransfers, splits);
   const expiries = missingExpirations({
     openLots: first.openLots,
     openPositions: input.openPositions,
@@ -28,7 +29,9 @@ export function analyze(input: CoreInput): Analysis {
   const executions = expiries.executions.length
     ? [...input.executions, ...expiries.executions]
     : input.executions;
-  const fifo = expiries.executions.length ? runFifo(executions, input.positionTransfers) : first;
+  const fifo = expiries.executions.length
+    ? runFifo(executions, input.positionTransfers, splits)
+    : first;
   const latest = new Map<string, string>();
   for (const p of input.openPositions) {
     const cur = latest.get(p.accountId);
@@ -45,6 +48,7 @@ export function analyze(input: CoreInput): Analysis {
     campaigns: buildCampaigns({
       executions,
       transfers: input.positionTransfers,
+      splits,
       fifo,
       marks,
     }),

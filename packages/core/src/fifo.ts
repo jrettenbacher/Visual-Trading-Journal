@@ -7,6 +7,7 @@ import {
   type IsoDateTime,
   isOption,
   type PositionTransfer,
+  type SplitInput,
 } from "./model.ts";
 
 /**
@@ -97,11 +98,13 @@ interface Event {
   fxRateToBase: Decimal;
   outcome: CloseOutcome;
   transfer: PositionTransfer | null;
+  split: SplitInput | null;
 }
 
 export function runFifo(
   executions: readonly Execution[],
   transfers: readonly PositionTransfer[] = [],
+  splits: readonly SplitInput[] = [],
 ): FifoResult {
   const events: Event[] = [
     ...executions.map(
@@ -116,6 +119,7 @@ export function runFifo(
         fxRateToBase: e.fxRateToBase,
         outcome: outcomeOf(e),
         transfer: null,
+        split: null,
       }),
     ),
     ...transfers.map(
@@ -130,9 +134,32 @@ export function runFifo(
         fxRateToBase: t.fxRateToBase,
         outcome: "closed",
         transfer: t,
+        split: null,
       }),
     ),
+    // Abgänge einer Maßnahme vor den Zugängen (alte conid vor neuer).
+    ...[...splits]
+      .sort(
+        (a, b) => Number(a.quantity.isNegative() ? 0 : 1) - Number(b.quantity.isNegative() ? 0 : 1),
+      )
+      .map(
+        (sp): Event => ({
+          key: sp.key,
+          accountId: sp.accountId,
+          instrument: sp.instrument,
+          dateTime: sp.dateTime,
+          date: sp.date,
+          quantity: sp.quantity,
+          netCash: ZERO,
+          fxRateToBase: new Decimal(1),
+          outcome: "closed",
+          transfer: null,
+          split: sp,
+        }),
+      ),
   ];
+  /** Lots, die bei einem Split mit neuer conid die alte verlassen haben. */
+  const splitPools = new Map<string, Lot[]>();
 
   const book = new Map<string, Lot[]>();
   const closings: Closing[] = [];
@@ -145,6 +172,11 @@ export function runFifo(
     const bookKey = `${ev.accountId}|${ev.instrument.conid}`;
     const lots = book.get(bookKey) ?? [];
     book.set(bookKey, lots);
+
+    if (ev.split) {
+      applySplit(ev.split, lots, splitPools, warnings);
+      continue;
+    }
 
     const absQty = ev.quantity.abs();
     let remaining = absQty;
@@ -235,6 +267,73 @@ export function runFifo(
 
   const openLots = [...book.values()].flat();
   return { openLots, closings, effects, warnings };
+}
+
+/**
+ * Split: gleiche conid → alle Lots im Verhältnis neuer zu alter Bestand
+ * skalieren (Einstand bleibt). Fällt der Bestand auf null, wandern die Lots
+ * in einen Topf der Maßnahme; die Zugangszeile auf der neuen conid übernimmt
+ * sie mit Einstand und Eröffnungszeitpunkt.
+ */
+function applySplit(
+  sp: SplitInput,
+  lots: Lot[],
+  pools: Map<string, Lot[]>,
+  warnings: string[],
+): void {
+  // Je Maßnahme getrennt nach Aktie und Optionsserie (Art, Verfall), damit
+  // angepasste Optionen nicht den Einstand der Aktie übernehmen.
+  const i = sp.instrument;
+  const poolKey = `${sp.accountId}|${sp.actionId ?? sp.date}|${i.assetCategory}|${i.putCall ?? ""}|${i.expiry ?? ""}`;
+  const total = lots.reduce((a, l) => a.plus(l.quantity), ZERO);
+  const after = total.plus(sp.quantity);
+  const label = `${sp.accountId} ${sp.instrument.symbol}`;
+  if (!total.isZero() && !after.isZero() && total.isNegative() === after.isNegative()) {
+    const factor = after.div(total);
+    for (const lot of lots) {
+      lot.quantity = lot.quantity.times(factor);
+      lot.originalQuantity = lot.originalQuantity.times(factor);
+    }
+    return;
+  }
+  if (!total.isZero() && after.isZero()) {
+    pools.set(poolKey, [...(pools.get(poolKey) ?? []), ...lots.splice(0)]);
+    return;
+  }
+  if (total.isZero()) {
+    const pool = pools.get(poolKey) ?? [];
+    const pooled = pool.reduce((a, l) => a.plus(l.quantity), ZERO);
+    if (!pooled.isZero() && pooled.isNegative() === sp.quantity.isNegative()) {
+      const factor = sp.quantity.div(pooled);
+      for (const old of pool) {
+        lots.push({
+          ...old,
+          instrument: sp.instrument,
+          quantity: old.quantity.times(factor),
+          originalQuantity: old.originalQuantity.times(factor),
+        });
+      }
+      pools.delete(poolKey);
+      return;
+    }
+    warnings.push(`${label}: Split ${sp.key} ohne Bestand, Zugang mit Einstand 0 gebucht`);
+    lots.push({
+      accountId: sp.accountId,
+      instrument: sp.instrument,
+      openKey: sp.key,
+      openDateTime: sp.dateTime,
+      side: sp.quantity.isNegative() ? "short" : "long",
+      originalQuantity: sp.quantity,
+      quantity: sp.quantity,
+      cost: ZERO,
+      costBase: ZERO,
+      fromTransfer: true,
+    });
+    return;
+  }
+  warnings.push(
+    `${label}: Split ${sp.key} passt nicht zum Bestand (${total} → ${after}), übersprungen`,
+  );
 }
 
 /** Offene Menge je Konto und conid aus den Lots. */

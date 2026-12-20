@@ -75,6 +75,25 @@ export interface PositionTransfer {
   counterpartyAccountId: string | null;
 }
 
+/**
+ * Aktiensplit bzw. Zusammenlegung (Flex `CorporateAction` Typ FS/RS). IBKR
+ * bucht die Mengenänderung je conid: bei gleicher conid eine Zeile mit der
+ * zusätzlichen (bzw. wegfallenden) Stückzahl, bei neuer ISIN eine Zeile mit
+ * minus Bestand auf der alten und eine mit dem neuen Bestand auf der neuen conid.
+ */
+export interface SplitInput {
+  key: string;
+  accountId: string;
+  instrument: InstrumentRef;
+  dateTime: IsoDateTime;
+  date: IsoDate;
+  /** Mengenänderung, vorzeichenbehaftet. */
+  quantity: Decimal;
+  /** Gemeinsame Kennung der Zeilen einer Maßnahme (actionID), sonst null. */
+  actionId: string | null;
+  description: string | null;
+}
+
 export interface CashTransactionInput {
   key: string;
   accountId: string;
@@ -138,6 +157,8 @@ export interface CoreInput {
   accounts: AccountInput[];
   executions: Execution[];
   positionTransfers: PositionTransfer[];
+  /** Aktiensplits; ändern Stückzahlen offener Lots ohne Realisierung. */
+  splits?: SplitInput[];
   cashTransactions: CashTransactionInput[];
   cashTransfers: CashTransferInput[];
   navs: NavInput[];
