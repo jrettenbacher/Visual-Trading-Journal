@@ -4,6 +4,10 @@ import { connectionsWithoutCheck, recomputeConnection } from "./core/recompute.t
 import { importFiles } from "./flex/import-file.ts";
 import { enqueueDueDailyImports } from "./flex/schedule.ts";
 import { QUEUES } from "./jobs.ts";
+import { restoreProduction, runBackup, runRestoreTest } from "./ops/backup.ts";
+import { BlobContainer, ManagedIdentityToken } from "./ops/blob.ts";
+import { reportConnectionWarnings } from "./ops/checks.ts";
+import { emitOps, errorMessage, OPS_EVENTS } from "./ops/events.ts";
 import { startWorker, waitForJobs, waitForQueueIdle } from "./worker.ts";
 
 /** Container Apps Job hat 60 Minuten; Backfills halten nach 45 Minuten zwischen zwei Blöcken an. */
@@ -17,6 +21,13 @@ const RUN_ONCE_MAX_MS = 55 * 60_000;
  *             beenden (zeitgesteuerter Container Apps Job, alle 10 Minuten)
  *   serve     dauerhaft laufen (lokale Entwicklung)
  *   recompute Lots, Kampagnen und Abgleich aller Depots neu berechnen
+ *   backup    Datenbank mit pg_dump in den Storage Account sichern (täglicher Job)
+ *   restore-test
+ *             neueste Sicherung in eine Wegwerf-Datenbank einspielen und
+ *             prüfen (monatlicher Job)
+ *   restore <sicherung|latest> --yes
+ *             Notfall: Produktionsdatenbank auf eine Sicherung zurücksetzen
+ *             (sichert vorher den aktuellen Stand), siehe docs/betrieb.md
  *   import-file <email> <datei.xml …>
  *             Flex-XML von der Festplatte für einen Nutzer importieren
  *             (lokale Entwicklung, Demo-Daten, E2E-Tests; nie echte Daten ins Repo)
@@ -44,6 +55,8 @@ async function main(command: string | undefined, args: string[]): Promise<void> 
           await recomputeConnection(worker.db, id);
           console.log(`Verbindung ${id} neu berechnet`);
         }
+        await reportConnectionWarnings(worker.db);
+        emitOps(OPS_EVENTS.workerRun, { dailyImports: daily.length });
         console.log("Alle Jobs erledigt");
       } finally {
         await worker.stop();
@@ -86,6 +99,31 @@ async function main(command: string | undefined, args: string[]): Promise<void> 
       }
       return;
     }
+    case "backup": {
+      await runBackup({ databaseUrl: url, store: backupStore() });
+      return;
+    }
+    case "restore-test": {
+      const r = await runRestoreTest({ databaseUrl: url, store: backupStore() });
+      console.log(
+        `Wiederherstellung von ${r.dump} geprüft: ${r.tables} Tabellen, ${r.rows} Zeilen`,
+      );
+      return;
+    }
+    case "restore": {
+      const [which, confirm] = args;
+      if (!which || confirm !== "--yes") {
+        throw new Error(
+          "Aufruf: restore <vtj/…/vtj-….dump|latest> --yes (überschreibt die Datenbank)",
+        );
+      }
+      const r = await restoreProduction({ databaseUrl: url, store: backupStore() }, which);
+      console.log(
+        `Datenbank auf ${r.dump} zurückgesetzt (${r.tables} Tabellen, ${r.rows} Zeilen). ` +
+          `Stand davor gesichert als ${r.safetyBackup}. Jetzt migrate ausführen.`,
+      );
+      return;
+    }
     case "import-file": {
       const [email, ...files] = args;
       if (!email || files.length === 0)
@@ -101,12 +139,22 @@ async function main(command: string | undefined, args: string[]): Promise<void> 
     }
     default:
       throw new Error(
-        `Unbekannter Befehl "${command}". Erlaubt: migrate, run-once, serve, recompute, import-file`,
+        `Unbekannter Befehl "${command}". Erlaubt: migrate, run-once, serve, recompute, backup, restore-test, restore, import-file`,
       );
   }
 }
 
-main(process.argv[2], process.argv.slice(3)).catch((err: unknown) => {
+/** Storage Account und Container der Sicherungen (aus infra/modules/apps.bicep). */
+function backupStore(): BlobContainer {
+  const account = process.env.BACKUP_STORAGE_ACCOUNT;
+  const container = process.env.BACKUP_CONTAINER ?? "db-backups";
+  if (!account) throw new Error("BACKUP_STORAGE_ACCOUNT fehlt");
+  return new BlobContainer(account, container, ManagedIdentityToken.fromEnv());
+}
+
+const command = process.argv[2];
+main(command, process.argv.slice(3)).catch((err: unknown) => {
   console.error(err);
+  emitOps(OPS_EVENTS.jobFailed, { command: command ?? null, message: errorMessage(err) }, "error");
   process.exit(1);
 });

@@ -17,7 +17,8 @@ Projektplan: https://claude.ai/artifact/4Cy7Ku16rYD7qpYZ2V9WKq
   Server Action (`app/(app)/journal-actions.ts`); Filter und CSV-Export (`/api/export/<bereich>`)
   teilen sich die Zeilenauswahl in `lib/journal-views.ts`
 - `apps/worker`: pg-boss-Worker; Befehle `migrate`, `run-once` (Container Apps Job), `serve`,
-  `recompute`, `import-file <email> <datei.xml …>` (lokale Daten/E2E); rechnet nach jedem vollständigen Import Lots, Schließungen, Kampagnen und den
+  `recompute`, `backup`, `restore-test`, `restore <sicherung|latest> --yes`,
+  `import-file <email> <datei.xml …>` (lokale Daten/E2E); rechnet nach jedem vollständigen Import Lots, Schließungen, Kampagnen und den
   Abgleich mit IBKR neu (`apps/worker/src/core/recompute.ts`, Tabellen in `schema/derived.ts`)
 - `packages/core`: reine Rechenlogik ohne Datenbank und Netzwerk: Geld, Wechselkurse,
   FIFO/Lots, Trade-Liste je Order, Kampagnen, Optionsstatistik, Kapitalbindung, TWR,
@@ -29,7 +30,17 @@ Projektplan: https://claude.ai/artifact/4Cy7Ku16rYD7qpYZ2V9WKq
 - `packages/db`: Drizzle-Schema, SQL-Migrationen in `packages/db/drizzle`
 - `packages/analysis`: lädt Faktentabellen als `CoreInput` (`loadCoreInput`, `analyzeAccounts`);
   gemeinsam für Worker und Web-App
-- `infra`: Bicep für Azure, `bootstrap.sh` für die einmalige Einrichtung
+- `infra`: Bicep für Azure, `bootstrap.sh` für die einmalige Einrichtung; Sicherungen,
+  Alarme und Kosten in `docs/betrieb.md`
+
+## Betrieb
+
+- Der Worker meldet Betriebsereignisse als JSON-Zeile mit `"vtj":"ops"` (`emitOps()` in
+  `apps/worker/src/ops/events.ts`); die Alarmregeln in `infra/modules/monitoring.bicep`
+  fragen die Ereignisnamen ab. Namen nur zusammen mit den Abfragen ändern.
+- Keine Tokens, Kontonummern oder Beträge in Logs oder Betriebsereignisse.
+- Sicherungstests brauchen `pg_dump`/`pg_restore`/`psql` in der Version des Servers (17),
+  sonst werden sie übersprungen.
 
 Workspace-Pakete werden nicht gebaut, sondern als TypeScript-Quellen importiert
 (Imports mit `.ts`-Endung). Next.js transpiliert sie, der Worker bündelt sie mit esbuild.

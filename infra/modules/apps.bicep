@@ -7,8 +7,16 @@ param identityId string
 param keyVaultUri string
 param imageTag string
 param allowedSignupEmails string
+@description('Client-ID der Managed Identity; der Worker meldet sich damit am Storage Account an.')
+param identityClientId string
+param backupStorageAccount string
+param backupContainer string
 @description('Cron in UTC. Alle 10 Minuten: arbeitet angeforderte Importe ab; der tägliche Import startet ab 07:30 Uhr deutscher Zeit einmal je Verbindung.')
 param workerSchedule string = '*/10 * * * *'
+@description('Cron in UTC für die tägliche Datenbanksicherung.')
+param backupSchedule string = '30 2 * * *'
+@description('Cron in UTC für den monatlichen Wiederherstellungstest (am 1. des Monats).')
+param restoreTestSchedule string = '0 4 1 * *'
 
 var webImage = '${registryServer}/vtj-web:${imageTag}'
 var workerImage = '${registryServer}/vtj-worker:${imageTag}'
@@ -39,6 +47,15 @@ var kvSecrets = [
 var commonEnv = [
   { name: 'DATABASE_URL', secretRef: 'database-url' }
   { name: 'TOKEN_ENCRYPTION_KEY', secretRef: 'token-encryption-key' }
+]
+
+// Sicherung und Wiederherstellungstest brauchen nur die Datenbank und den Storage Account.
+var backupSecrets = [kvSecrets[0]]
+var backupEnv = [
+  { name: 'DATABASE_URL', secretRef: 'database-url' }
+  { name: 'AZURE_CLIENT_ID', value: identityClientId }
+  { name: 'BACKUP_STORAGE_ACCOUNT', value: backupStorageAccount }
+  { name: 'BACKUP_CONTAINER', value: backupContainer }
 ]
 
 var identity = {
@@ -155,6 +172,99 @@ resource migrateJob 'Microsoft.App/jobs@2024-03-01' = {
   }
 }
 
+resource backupJob 'Microsoft.App/jobs@2024-03-01' = {
+  name: '${prefix}-backup'
+  location: location
+  identity: identity
+  properties: {
+    environmentId: environmentId
+    workloadProfileName: 'Consumption'
+    configuration: {
+      triggerType: 'Schedule'
+      scheduleTriggerConfig: { cronExpression: backupSchedule, parallelism: 1, replicaCompletionCount: 1 }
+      replicaTimeout: 1800
+      replicaRetryLimit: 1
+      registries: registries
+      secrets: backupSecrets
+    }
+    template: {
+      containers: [
+        {
+          name: 'backup'
+          image: workerImage
+          args: ['backup']
+          resources: { cpu: json('0.5'), memory: '1Gi' }
+          env: backupEnv
+        }
+      ]
+    }
+  }
+}
+
+resource restoreTestJob 'Microsoft.App/jobs@2024-03-01' = {
+  name: '${prefix}-restore-test'
+  location: location
+  identity: identity
+  properties: {
+    environmentId: environmentId
+    workloadProfileName: 'Consumption'
+    configuration: {
+      triggerType: 'Schedule'
+      scheduleTriggerConfig: { cronExpression: restoreTestSchedule, parallelism: 1, replicaCompletionCount: 1 }
+      replicaTimeout: 1800
+      replicaRetryLimit: 0
+      registries: registries
+      secrets: backupSecrets
+    }
+    template: {
+      containers: [
+        {
+          name: 'restore-test'
+          image: workerImage
+          args: ['restore-test']
+          resources: { cpu: json('0.5'), memory: '1Gi' }
+          env: backupEnv
+        }
+      ]
+    }
+  }
+}
+
+// Notfall: Produktionsdatenbank auf die neueste Sicherung zurücksetzen. Läuft
+// nur, wenn jemand den Job startet (docs/betrieb.md); sichert vorher den
+// aktuellen Stand.
+resource restoreJob 'Microsoft.App/jobs@2024-03-01' = {
+  name: '${prefix}-notfall-restore'
+  location: location
+  identity: identity
+  properties: {
+    environmentId: environmentId
+    workloadProfileName: 'Consumption'
+    configuration: {
+      triggerType: 'Manual'
+      manualTriggerConfig: { parallelism: 1, replicaCompletionCount: 1 }
+      replicaTimeout: 3600
+      replicaRetryLimit: 0
+      registries: registries
+      secrets: backupSecrets
+    }
+    template: {
+      containers: [
+        {
+          name: 'restore'
+          image: workerImage
+          args: ['restore', 'latest', '--yes']
+          resources: { cpu: json('0.5'), memory: '1Gi' }
+          env: backupEnv
+        }
+      ]
+    }
+  }
+}
+
+output webId string = web.id
+output backupJobName string = backupJob.name
+output restoreTestJobName string = restoreTestJob.name
 output webUrl string = 'https://${web.properties.configuration.ingress.fqdn}'
 output workerJobName string = workerJob.name
 output migrateJobName string = migrateJob.name

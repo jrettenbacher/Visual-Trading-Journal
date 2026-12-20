@@ -46,6 +46,12 @@ jobs:
         run: pnpm typecheck
       - name: Migrationen passen zum Schema
         run: pnpm --filter @vtj/db exec drizzle-kit check
+      - name: pg_dump 17 für den Sicherungstest
+        run: |
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
       - name: Tests (Rechenkern, Datenbank, Worker)
         run: pnpm test
       - name: Build
@@ -68,3 +74,5 @@ jobs:
         run: docker build -f apps/web/Dockerfile -t vtj-web:ci .
       - name: Image Worker bauen
         run: docker build -f apps/worker/Dockerfile -t vtj-worker:ci .
+      - name: Worker-Image hat pg_dump 17
+        run: docker run --rm --entrypoint pg_dump vtj-worker:ci --version | grep -E ' 17\.'
