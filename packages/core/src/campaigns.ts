@@ -10,6 +10,7 @@ import {
   type IsoDateTime,
   isOption,
   type PositionTransfer,
+  type SplitInput,
   underlyingKey,
   underlyingSymbol,
 } from "./model.ts";
@@ -85,6 +86,7 @@ interface Ev {
 export function buildCampaigns(params: {
   executions: readonly Execution[];
   transfers?: readonly PositionTransfer[];
+  splits?: readonly SplitInput[];
   fifo: FifoResult;
   /** positionValue je `accountId|conid` in Handelswährung (z. B. aus Open Positions). */
   marks?: ReadonlyMap<string, Decimal>;
@@ -106,6 +108,14 @@ export function buildCampaigns(params: {
       quantity: t.quantity,
       execution: null,
     })),
+    ...(params.splits ?? []).map((sp) => ({
+      key: sp.key,
+      accountId: sp.accountId,
+      instrument: sp.instrument,
+      dateTime: sp.dateTime,
+      quantity: sp.quantity,
+      execution: null,
+    })),
   ]);
 
   interface Draft {
@@ -117,6 +127,26 @@ export function buildCampaigns(params: {
     qty: Map<string, Decimal>;
     closed: boolean;
   }
+  // Split mit neuer conid: Die Kampagne läuft unter der neuen conid weiter.
+  const alias = new Map<string, string>();
+  const groups = new Map<string, SplitInput[]>();
+  for (const sp of params.splits ?? []) {
+    const k = `${sp.accountId}|${sp.actionId ?? sp.date}`;
+    groups.set(k, [...(groups.get(k) ?? []), sp]);
+  }
+  for (const rows of groups.values()) {
+    const from = rows.find((r) => r.quantity.isNegative() && !isOption(r.instrument));
+    const to = rows.find((r) => !r.quantity.isNegative() && !isOption(r.instrument));
+    if (from && to && from.instrument.conid !== to.instrument.conid) {
+      alias.set(from.instrument.conid, to.instrument.conid);
+    }
+  }
+  const resolve = (key: string): string => {
+    let k = key;
+    for (let i = 0; i < 10 && alias.has(k); i++) k = alias.get(k) ?? k;
+    return k;
+  };
+
   const current = new Map<string, Draft>();
   const drafts: Draft[] = [];
 
@@ -141,7 +171,7 @@ export function buildCampaigns(params: {
       settle();
       batchTime = ev.dateTime;
     }
-    const uk = underlyingKey(ev.instrument);
+    const uk = resolve(underlyingKey(ev.instrument));
     const k = `${ev.accountId}|${uk}`;
     let d = current.get(k);
     if (!d) {

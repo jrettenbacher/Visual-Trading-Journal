@@ -251,3 +251,34 @@ describe("Fixture missing-expiry (Lücken in den IBKR-Daten)", () => {
     expect(fx.rate("USD", "EUR", "2025-02-03").toString()).toBe("0.95");
   });
 });
+
+describe("Fixture stock-split (Aktiensplits)", () => {
+  const input = load("synthetic/stock-split.xml");
+  const a = analyze(input);
+
+  it("verrechnet Splits statt sie nur zu melden und stimmt mit IBKR überein", () => {
+    expect(input.splits).toHaveLength(3);
+    expect(a.warnings).toEqual([]);
+    expect(a.reconciliation.positions).toEqual([]);
+    expect(a.reconciliation.realized).toEqual([]);
+  });
+
+  it("skaliert JKL 10:1 auf derselben conid und schließt die Kampagne", () => {
+    const jkl = a.campaigns.filter((c) => c.symbol === "JKL");
+    expect(jkl.map((c) => c.status)).toEqual(["closed"]);
+    expect(s(jkl[0]?.realized)).toBe("1998");
+  });
+
+  it("überträgt MNO bei neuer conid mit Einstand und Eröffnungszeitpunkt", () => {
+    const lots = a.fifo.openLots.filter((l) => l.instrument.symbol === "MNO");
+    expect(lots).toHaveLength(1);
+    expect(lots[0]?.instrument.conid).toBe("970002");
+    expect(s(lots[0]?.quantity)).toBe("100");
+    expect(s(lots[0]?.cost)).toBe("4001");
+    expect(lots[0]?.openDateTime).toBe("2024-08-01T10:00:00");
+    const mno = a.campaigns.filter((c) => c.symbol === "MNO");
+    expect(mno.map((c) => c.status)).toEqual(["open"]);
+    expect(s(mno[0]?.stock.quantity)).toBe("100");
+    expect(s(mno[0]?.stock.avgCost)).toBe("40.01");
+  });
+});

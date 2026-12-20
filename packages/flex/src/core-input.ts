@@ -10,6 +10,7 @@ import {
   type NavInput,
   type OpenPositionInput,
   type PositionTransfer,
+  type SplitInput,
 } from "@vtj/core";
 import type { FlexReport, FlexStatement, Instrument } from "./parser.ts";
 
@@ -18,6 +19,9 @@ import type { FlexReport, FlexStatement, Instrument } from "./parser.ts";
  * Berichte (z. B. Jahresblöcke des Backfills) werden zusammengeführt;
  * Zeilen mit gleichem (Konto, ibkr_key) zählen einmal.
  */
+
+/** Corporate-Action-Typen, die als Split verrechnet werden (Forward/Reverse Split). */
+const SPLIT_TYPES = new Set(["FS", "RS"]);
 
 const dec = (v: string | null | undefined, fallback = "0"): Decimal =>
   new Decimal(v == null || v === "" ? fallback : v);
@@ -65,6 +69,7 @@ export function toCoreInput(reports: FlexReport | readonly FlexReport[]): CoreIn
   const accounts = new Map<string, AccountInput>();
   const executions = new Map<string, Execution>();
   const positionTransfers = new Map<string, PositionTransfer>();
+  const splits = new Map<string, SplitInput>();
   const cashTransfers = new Map<string, CashTransferInput>();
   const cashTransactions = new Map<string, CashTransactionInput>();
   const navs = new Map<string, NavInput>();
@@ -235,6 +240,27 @@ export function toCoreInput(reports: FlexReport | readonly FlexReport[]): CoreIn
       }
 
       for (const ca of s.corporateActions) {
+        const type = (ca.type ?? "").toUpperCase();
+        const caDate = ca.dateTime?.slice(0, 10) ?? ca.reportDate;
+        if (
+          SPLIT_TYPES.has(type) &&
+          ca.conid &&
+          caDate &&
+          ca.quantity != null &&
+          !dec(ca.quantity).isZero()
+        ) {
+          splits.set(`${accountId}|${ca.key}`, {
+            key: ca.key,
+            accountId,
+            instrument: instrumentRef({ ...ca, conid: ca.conid }, known, baseCcy),
+            dateTime: ca.dateTime ?? `${caDate}T00:00:00`,
+            date: caDate,
+            quantity: dec(ca.quantity),
+            actionId: ca.actionID ?? null,
+            description: ca.actionDescription ?? null,
+          });
+          continue;
+        }
         warnings.push(
           `${accountId}: Corporate Action ${ca.type ?? "?"} ${ca.symbol ?? ""} am ${
             ca.reportDate ?? "?"
@@ -256,6 +282,7 @@ export function toCoreInput(reports: FlexReport | readonly FlexReport[]): CoreIn
     accounts: [...accounts.values()],
     executions: [...executions.values()],
     positionTransfers: [...positionTransfers.values()],
+    splits: [...splits.values()],
     cashTransactions: [...cashTransactions.values()],
     cashTransfers: [...cashTransfers.values()],
     navs: [...navs.values()],
