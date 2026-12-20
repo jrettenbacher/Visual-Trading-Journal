@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Synthetisch: Aktiensplits. JKL 10:1 auf derselben conid (Zeile mit +90 Stück),
      danach Verkauf von 100 Stück. MNO 2:1 mit neuer ISIN/conid (−50 alt, +100 neu).
-     USD-Konto. Keine echten Daten. -->
+     JKL-Split doppelt geliefert (zweite transactionID, Zusammenfassung). USD-Konto.
+     Keine echten Daten. -->
 <FlexQueryResponse queryName="VTJ Activity" type="AF">
 <FlexStatements count="1">
 <FlexStatement accountId="U9000006" fromDate="20240101" toDate="20241231" period="" whenGenerated="20250101;081500">
@@ -16,6 +17,8 @@
 </Trades>
 <CorporateActions>
 <CorporateAction accountId="U9000006" acctAlias="Split-Test" model="" currency="USD" fxRateToBase="1" assetCategory="STK" symbol="JKL" description="JKL CORP" conid="960001" isin="" listingExchange="NASDAQ" multiplier="1" strike="" expiry="" putCall="" underlyingConid="" underlyingSymbol="" reportDate="20240610" dateTime="20240607;202500" actionDescription="JKL SPLIT 10 FOR 1" amount="0" proceeds="0" value="0" quantity="90" fifoPnlRealized="0" type="FS" code="" transactionID="6300000101" actionID="8300000001" />
+<CorporateAction accountId="U9000006" acctAlias="Split-Test" model="" currency="USD" fxRateToBase="1" assetCategory="STK" symbol="JKL" description="JKL CORP" conid="960001" isin="" listingExchange="NASDAQ" multiplier="1" strike="" expiry="" putCall="" underlyingConid="" underlyingSymbol="" reportDate="20240610" dateTime="20240607;202500" actionDescription="JKL SPLIT 10 FOR 1" amount="0" proceeds="0" value="0" quantity="90" fifoPnlRealized="0" type="FS" code="" transactionID="6300000104" actionID="8300000001" />
+<CorporateAction accountId="U9000006" acctAlias="Split-Test" model="" currency="USD" fxRateToBase="1" assetCategory="STK" symbol="JKL" description="JKL CORP" conid="960001" isin="" listingExchange="NASDAQ" multiplier="1" strike="" expiry="" putCall="" underlyingConid="" underlyingSymbol="" reportDate="20240610" dateTime="20240607;202500" actionDescription="JKL SPLIT 10 FOR 1" amount="0" proceeds="0" value="0" quantity="90" fifoPnlRealized="0" type="FS" code="" levelOfDetail="SUMMARY" transactionID="6300000105" actionID="8300000001" />
 <CorporateAction accountId="U9000006" acctAlias="Split-Test" model="" currency="USD" fxRateToBase="1" assetCategory="STK" symbol="MNO" description="MNO INC" conid="970001" isin="" listingExchange="NASDAQ" multiplier="1" strike="" expiry="" putCall="" underlyingConid="" underlyingSymbol="" reportDate="20240902" dateTime="20240830;202500" actionDescription="MNO SPLIT 2 FOR 1" amount="0" proceeds="0" value="0" quantity="-50" fifoPnlRealized="0" type="FS" code="" transactionID="6300000102" actionID="8300000002" />
 <CorporateAction accountId="U9000006" acctAlias="Split-Test" model="" currency="USD" fxRateToBase="1" assetCategory="STK" symbol="MNO" description="MNO INC" conid="970002" isin="" listingExchange="NASDAQ" multiplier="1" strike="" expiry="" putCall="" underlyingConid="" underlyingSymbol="" reportDate="20240902" dateTime="20240830;202500" actionDescription="MNO SPLIT 2 FOR 1" amount="0" proceeds="0" value="0" quantity="100" fifoPnlRealized="0" type="FS" code="" transactionID="6300000103" actionID="8300000002" />
 </CorporateActions>

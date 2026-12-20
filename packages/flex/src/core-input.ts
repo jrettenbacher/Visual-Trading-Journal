@@ -70,6 +70,7 @@ export function toCoreInput(reports: FlexReport | readonly FlexReport[]): CoreIn
   const executions = new Map<string, Execution>();
   const positionTransfers = new Map<string, PositionTransfer>();
   const splits = new Map<string, SplitInput>();
+  const splitSeen = new Set<string>();
   const cashTransfers = new Map<string, CashTransferInput>();
   const cashTransactions = new Map<string, CashTransactionInput>();
   const navs = new Map<string, NavInput>();
@@ -249,6 +250,14 @@ export function toCoreInput(reports: FlexReport | readonly FlexReport[]): CoreIn
           ca.quantity != null &&
           !dec(ca.quantity).isZero()
         ) {
+          // Nur Einzelzeilen; IBKR kann dieselbe Maßnahme mehrfach liefern
+          // (Zusammenfassung, mehrere Berichte mit eigener transactionID).
+          // Eine Maßnahme zählt je conid und Menge einmal.
+          const detail = (ca.levelOfDetail ?? "DETAIL").toUpperCase();
+          if (detail !== "DETAIL") continue;
+          const dedupe = `${accountId}|${ca.conid}|${ca.actionID ?? caDate}|${dec(ca.quantity).toString()}`;
+          if (splitSeen.has(dedupe)) continue;
+          splitSeen.add(dedupe);
           splits.set(`${accountId}|${ca.key}`, {
             key: ca.key,
             accountId,

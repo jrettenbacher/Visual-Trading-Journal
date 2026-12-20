@@ -197,6 +197,7 @@ const corporateActionSchema = z.object({
   transactionID: optText,
   type: optText,
   actionDescription: optText,
+  levelOfDetail: optText,
   reportDate: optDate,
   dateTime: optDateTime,
   quantity: optDecimal,

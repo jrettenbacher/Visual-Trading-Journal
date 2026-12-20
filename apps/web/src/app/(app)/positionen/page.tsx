@@ -104,6 +104,13 @@ export default async function OpenPositionsPage({
     const k = `${d.accountId}|${underlyingOf.get(`${d.accountId}|${d.conid}`) ?? d.conid}`;
     diffsByCampaign.set(k, [...(diffsByCampaign.get(k) ?? []), d]);
   }
+  const splits = (p.input.splits ?? []).filter((sp) => p.ibkrIds.has(sp.accountId));
+  const ids = [...p.ibkrIds];
+  const warnings = p.analysis.warnings.filter(
+    (w) =>
+      ids.some((id) => w.startsWith(`${id} `) || w.startsWith(`${id}:`)) &&
+      !w.includes("als verfallen angenommen"),
+  );
   const ibkrAsOf = [...p.analysis.reconciliation.asOf.entries()]
     .filter(([a]) => p.ibkrIds.has(a))
     .map(([, d]) => d)
@@ -294,7 +301,7 @@ export default async function OpenPositionsPage({
           <ExportLink view="positionen" params={filters} />
         </div>
       </div>
-      {diffs.length || assumed.length ? (
+      {diffs.length || assumed.length || splits.length || warnings.length ? (
         <details
           className="mb-3 rounded border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
           data-testid="ibkr-diffs"
@@ -302,9 +309,17 @@ export default async function OpenPositionsPage({
           <summary className="cursor-pointer">
             {diffs.length
               ? `${diffs.length} Position${diffs.length === 1 ? "" : "en"} weich${diffs.length === 1 ? "t" : "en"} vom letzten IBKR-Bericht${ibkrAsOf ? ` (${fmtDate(ibkrAsOf)})` : ""} ab`
-              : "Bestände stimmen mit IBKR überein"}
+              : ibkrAsOf
+                ? "Bestände stimmen mit IBKR überein"
+                : "Kein IBKR-Positionsbericht zum Abgleich"}
             {assumed.length
               ? `; ${assumed.length} Option${assumed.length === 1 ? "" : "en"} ohne Verfallsbuchung als verfallen angenommen`
+              : ""}
+            {splits.length
+              ? `; ${splits.length} Split-Buchung${splits.length === 1 ? "" : "en"} verrechnet`
+              : ""}
+            {warnings.length
+              ? `; ${warnings.length} Hinweis${warnings.length === 1 ? "" : "e"} des Rechenkerns`
               : ""}
           </summary>
           <p className="mt-2 text-muted">
@@ -339,6 +354,23 @@ export default async function OpenPositionsPage({
                   {e.instrument.symbol}: {fmtQuantity(e.quantity.neg())} Kontrakte, Verfall{" "}
                   {fmtDate(e.tradeDate)}
                 </li>
+              ))}
+            </ul>
+          ) : null}
+          {splits.length ? (
+            <ul className="mt-2 list-disc pl-5" data-testid="splits">
+              {splits.map((sp) => (
+                <li key={`${sp.accountId}|${sp.key}`}>
+                  Split {sp.instrument.symbol} ({sp.instrument.conid}) am {fmtDate(sp.date)}:{" "}
+                  {fmtQuantity(sp.quantity)} Stück{sp.description ? `, ${sp.description}` : ""}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {warnings.length ? (
+            <ul className="mt-2 list-disc pl-5">
+              {warnings.map((w) => (
+                <li key={w}>{w}</li>
               ))}
             </ul>
           ) : null}
