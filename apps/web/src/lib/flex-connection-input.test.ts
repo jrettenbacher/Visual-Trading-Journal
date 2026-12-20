@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseConnectionInput } from "./flex-connection-input";
+import { parseConnectionEdit, parseConnectionInput } from "./flex-connection-input";
 
 function form(values: Record<string, string>) {
   const f = new FormData();
@@ -46,5 +46,20 @@ describe("Eingaben für Flex-Verbindungen", () => {
       form({ label: "x", kind: "single", token: "abc", queryId: "q1" }),
     );
     expect(r.error?.issues.map((i) => i.path[0]).sort()).toEqual(["queryId", "token"]);
+  });
+});
+
+describe("Bearbeiten einer Verbindung", () => {
+  it("übernimmt Name, Query-ID und Beginn der Historie; leere Daten werden null", () => {
+    const r = parseConnectionEdit(
+      form({ label: " GmbH ", queryId: "770789", historyStart: "2022-01-01", tokenExpiresAt: "" }),
+    );
+    expect(r.data).toEqual({
+      label: "GmbH",
+      queryId: "770789",
+      historyStart: "2022-01-01",
+      tokenExpiresAt: null,
+    });
+    expect(parseConnectionEdit(form({ label: "", queryId: "x" })).success).toBe(false);
   });
 });

@@ -2,16 +2,19 @@ import { type Database, schema } from "@vtj/db";
 import {
   addDays,
   type DateRange,
+  daysInclusive,
   decryptToken,
   type FlexClient,
   FlexError,
   type FlexSyncJob,
   MAX_FLEX_DAYS,
+  parseFlexDate,
   planBlocks,
+  STATEMENT_NOT_AVAILABLE,
   todayInBerlin,
 } from "@vtj/flex";
 import { and, eq, inArray, max, min } from "drizzle-orm";
-import { IngestError, ingestStatement } from "./ingest.ts";
+import { finishRun, IngestError, ingestStatement } from "./ingest.ts";
 
 /**
  * Ablauf eines Flex-Jobs je Verbindung.
@@ -22,8 +25,13 @@ import { IngestError, ingestStatement } from "./ingest.ts";
  * backfill: Historie seit Kontoeröffnung in 365-Tage-Blöcken, ältester
  *           zuerst. Fertige Blöcke werden übersprungen, ein Abbruch setzt beim
  *           ersten fehlenden Block wieder an. Kennt die App die Depots noch
- *           nicht, holt sie zuerst das letzte Jahr, um Konten und
- *           Eröffnungsdatum zu erfahren.
+ *           nicht, holt sie zuerst einen kurzen Zeitraum, um Konten und
+ *           Eröffnungsdatum zu erfahren (siehe DISCOVERY_DAYS).
+ *
+ * Fehler 1003 (kein Bericht für den Zeitraum, z. B. vor Kontoeröffnung oder
+ * vor der ersten Buchung) bricht den Backfill nicht ab: der Block wird einmal
+ * halbiert neu versucht, Hälften ohne Bericht werden protokolliert, die
+ * übrigen Blöcke laufen weiter, und an der Verbindung steht ein Hinweis.
  *
  * Fehler, bei denen ein neuer Versuch nichts bringt (Token abgelaufen, falsche
  * Query, kaputte Datei), werden an der Verbindung vermerkt und beenden den Job
@@ -45,12 +53,33 @@ export interface SyncDeps {
 export interface SyncResult {
   imported: DateRange[];
   skipped: DateRange[];
+  /** Blöcke, für die IBKR keinen Bericht liefert (1003). */
+  unavailable?: DateRange[];
   /** Backfill wegen der Zeitgrenze angehalten; der Job soll erneut eingeplant werden. */
   paused?: boolean;
   error?: { code: string | null; message: string };
 }
 
 const OVERLAP_DAYS = 5;
+
+/**
+ * Zeiträume für die erste Abfrage einer neuen Verbindung, vom längsten zum
+ * kürzesten. Liefert IBKR für einen Zeitraum keinen Bericht (1003, etwa weil
+ * das Konto jünger ist), folgt der nächste; null heißt: Zeitraum aus der Query.
+ */
+const DISCOVERY_DAYS: readonly (number | null)[] = [MAX_FLEX_DAYS, 90, 30, 7, null];
+
+function isNotAvailable(err: unknown): boolean {
+  return err instanceof FlexError && err.code === STATEMENT_NOT_AVAILABLE;
+}
+
+/** Zeitraum aus dem ersten FlexStatement, wenn die Abfrage ohne fd/td lief. */
+function rangeFromXml(xml: string): DateRange | null {
+  const m = /<FlexStatement\s[^>]*?fromDate="([^"]+)"[^>]*?toDate="([^"]+)"/.exec(xml);
+  const from = parseFlexDate(m?.[1]);
+  const to = parseFlexDate(m?.[2]);
+  return from && to ? { from, to } : null;
+}
 
 type Connection = typeof schema.flexConnection.$inferSelect;
 
@@ -88,22 +117,34 @@ export async function runFlexSync(deps: SyncDeps, job: FlexSyncJob): Promise<Syn
   const yesterday = addDays((deps.today ?? todayInBerlin)(), -1);
 
   const result: SyncResult = { imported: [], skipped: [] };
-  const importRange = async (range: DateRange, mode: "daily" | "backfill") => {
-    log(`Flex ${connection.label}: ${mode} ${range.from} bis ${range.to}`);
-    const fetched = await deps.client.fetchStatement({
-      token,
-      queryId,
-      limiterKey: connection.id,
-      range,
-    });
+  const importRange: ImportRange = async (range, mode) => {
+    log(
+      `Flex ${connection.label}: ${mode} ${range ? `${range.from} bis ${range.to}` : "Zeitraum der Query"}`,
+    );
+    let fetched: Awaited<ReturnType<FlexClient["fetchStatement"]>>;
+    try {
+      fetched = await deps.client.fetchStatement({
+        token,
+        queryId,
+        limiterKey: connection.id,
+        ...(range ? { range } : {}),
+      });
+    } catch (err) {
+      if (range && err instanceof FlexError && !err.transient) {
+        await recordFailedRun(deps.db, connection.id, mode, range, err);
+      }
+      throw err;
+    }
+    const effective = range ?? rangeFromXml(fetched.xml);
+    if (!effective) throw new IngestError("Zeitraum der Flex-Datei nicht lesbar", "parse");
     await ingestStatement(deps.db, {
       connection,
       xml: fetched.xml,
-      range,
+      range: effective,
       mode,
       referenceCode: fetched.referenceCode,
     });
-    result.imported.push(range);
+    result.imported.push(effective);
   };
 
   try {
@@ -137,31 +178,68 @@ export async function runFlexSync(deps: SyncDeps, job: FlexSyncJob): Promise<Syn
   }
 
   if (result.paused) return result;
+  const missing = result.unavailable ?? [];
   await deps.db
     .update(schema.flexConnection)
-    .set({ status: "ok", lastError: null, lastErrorCode: null, lastSyncAt: new Date() })
+    .set({
+      status: "ok",
+      lastErrorCode: missing.length ? STATEMENT_NOT_AVAILABLE : null,
+      lastError: missing.length
+        ? `Für ${missing.map((r) => `${r.from} bis ${r.to}`).join(", ")} liefert IBKR keinen Bericht (Fehler 1003). Liegt der Zeitraum vor der ersten Buchung, ist das in Ordnung; sonst „Historie ab“ prüfen.`
+        : null,
+      lastSyncAt: new Date(),
+    })
     .where(eq(schema.flexConnection.id, connection.id));
   return result;
+}
+
+type ImportRange = (range: DateRange | null, mode: "daily" | "backfill") => Promise<void>;
+
+async function recordFailedRun(
+  db: Database,
+  connectionId: string,
+  mode: "daily" | "backfill",
+  range: DateRange,
+  err: FlexError,
+): Promise<void> {
+  const [run] = await db
+    .insert(schema.importRun)
+    .values({ connectionId, mode, fromDate: range.from, toDate: range.to })
+    .returning({ id: schema.importRun.id });
+  if (run) {
+    await finishRun(db, run.id, {
+      status: "failed",
+      errorCode: err.code,
+      errorMessage: err.message.slice(0, 2_000),
+    });
+  }
 }
 
 async function backfill(
   deps: SyncDeps,
   connection: Connection,
   yesterday: string,
-  importRange: (range: DateRange, mode: "backfill") => Promise<void>,
+  importRange: ImportRange,
   result: SyncResult,
 ): Promise<void> {
   let start = connection.historyStart ?? (await earliestOpening(deps.db, connection.id));
   if (!start) {
-    // Depots und Eröffnungsdatum aus dem letzten Jahr lernen.
-    await importRange(
-      { from: addDays(yesterday, -(MAX_FLEX_DAYS - 1)), to: yesterday },
-      "backfill",
-    );
+    // Depots und Eröffnungsdatum lernen; bei 1003 mit kürzerem Zeitraum erneut.
+    for (const [i, days] of DISCOVERY_DAYS.entries()) {
+      try {
+        await importRange(
+          days === null ? null : { from: addDays(yesterday, -(days - 1)), to: yesterday },
+          "backfill",
+        );
+        break;
+      } catch (err) {
+        if (!isNotAvailable(err) || i === DISCOVERY_DAYS.length - 1) throw err;
+      }
+    }
     start = await earliestOpening(deps.db, connection.id);
     if (!start) {
       throw new IngestError(
-        "Eröffnungsdatum unbekannt: bitte an der Verbindung einen Beginn der Historie eintragen oder den Abschnitt Account Information in der Query aktivieren",
+        "Eröffnungsdatum unbekannt: IBKR liefert kein „Date Opened“. Bitte unter „Verbindung bearbeiten“ bei „Historie ab“ ein Datum eintragen (lieber zu früh als zu spät) oder in der Flex Query bei Account Information das Feld „Date Opened“ aktivieren.",
         "history-start",
       );
     }
@@ -177,12 +255,38 @@ async function backfill(
       result.paused = true;
       return;
     }
-    await importRange(block, "backfill");
+    await importBlock(block, importRange, result);
   }
   await deps.db
     .update(schema.flexConnection)
     .set({ backfillCompletedAt: new Date() })
     .where(eq(schema.flexConnection.id, connection.id));
+}
+
+/**
+ * Lädt einen Block. Meldet IBKR 1003, wird der Block einmal halbiert: so
+ * zeigt sich, ob nur der Zeitraum zu lang war oder es wirklich keinen Bericht
+ * gibt. Hälften ohne Bericht werden vermerkt, nicht abgebrochen.
+ */
+async function importBlock(
+  block: DateRange,
+  importRange: ImportRange,
+  result: SyncResult,
+  canSplit = true,
+): Promise<void> {
+  try {
+    await importRange(block, "backfill");
+  } catch (err) {
+    if (!isNotAvailable(err)) throw err;
+    const days = daysInclusive(block.from, block.to);
+    if (canSplit && days > 1) {
+      const mid = addDays(block.from, Math.floor(days / 2) - 1);
+      await importBlock({ from: block.from, to: mid }, importRange, result, false);
+      await importBlock({ from: addDays(mid, 1), to: block.to }, importRange, result, false);
+      return;
+    }
+    result.unavailable = [...(result.unavailable ?? []), block];
+  }
 }
 
 async function markError(

@@ -3,7 +3,13 @@ import { addDays, planBlocks, todayInBerlin } from "@vtj/flex";
 import { asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
-import { NewConnectionForm, ReplaceTokenForm, SyncButtons } from "./forms";
+import {
+  DeleteConnectionForm,
+  EditConnectionForm,
+  NewConnectionForm,
+  ReplaceTokenForm,
+  SyncButtons,
+} from "./forms";
 
 export const dynamic = "force-dynamic";
 
@@ -180,7 +186,18 @@ export default async function ConnectionsPage() {
               </details>
             ) : null}
 
+            <EditConnectionForm
+              open={c.lastErrorCode === "history-start"}
+              connection={{
+                id: c.id,
+                label: c.label,
+                queryId: c.queryIds.activity ?? "",
+                historyStart: c.historyStart,
+                tokenExpiresAt: c.tokenExpiresAt?.toISOString().slice(0, 10) ?? null,
+              }}
+            />
             <ReplaceTokenForm connectionId={c.id} />
+            <DeleteConnectionForm connectionId={c.id} />
           </section>
         );
       })}

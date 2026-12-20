@@ -267,10 +267,14 @@ async function resolveAccounts(
     }
     const found = byIbkr.get(s.accountId);
     if (found) {
-      if (!found.openedOn && s.accountInfo?.dateOpened) {
+      // Eröffnungsdatum nachtragen; Depots einer gelöschten Verbindung übernehmen.
+      const patch: Partial<typeof schema.brokerAccount.$inferInsert> = {};
+      if (!found.openedOn && s.accountInfo?.dateOpened) patch.openedOn = s.accountInfo.dateOpened;
+      if (!found.flexConnectionId) patch.flexConnectionId = connection.id;
+      if (Object.keys(patch).length > 0) {
         await tx
           .update(schema.brokerAccount)
-          .set({ openedOn: s.accountInfo.dateOpened })
+          .set(patch)
           .where(eq(schema.brokerAccount.id, found.id));
       }
       result.set(s.accountId, found.id);
