@@ -1,7 +1,5 @@
-import { schema } from "@vtj/db";
-import { asc, eq } from "drizzle-orm";
 import type { ReactNode } from "react";
-import { db } from "@/lib/db";
+import { getPortfolio, getSelection } from "@/lib/portfolio";
 import { requireUser } from "@/lib/session";
 import { Nav } from "./nav";
 import { TopBar } from "./top-bar";
@@ -10,15 +8,10 @@ export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const session = await requireUser();
-  const accounts = await db
-    .select({
-      id: schema.brokerAccount.id,
-      name: schema.brokerAccount.name,
-      displayCurrency: schema.brokerAccount.displayCurrency,
-    })
-    .from(schema.brokerAccount)
-    .where(eq(schema.brokerAccount.userId, session.user.id))
-    .orderBy(asc(schema.brokerAccount.name));
+  const [selection, portfolio] = await Promise.all([
+    getSelection(session.user.id),
+    getPortfolio(session.user.id),
+  ]);
 
   return (
     <div className="flex min-h-screen">
@@ -33,8 +26,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         <Nav />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar userName={session.user.name} accounts={accounts} />
-        <main className="p-4" data-testid="user-email" data-email={session.user.email}>
+        <TopBar userName={session.user.name} selection={selection} portfolio={portfolio} />
+        <main className="min-w-0 p-4" data-testid="user-email" data-email={session.user.email}>
           {children}
         </main>
       </div>

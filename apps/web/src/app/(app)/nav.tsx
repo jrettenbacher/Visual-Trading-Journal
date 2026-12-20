@@ -17,7 +17,10 @@ export function Nav() {
   return (
     <nav aria-label="Hauptnavigation" className="flex flex-col py-4 text-sm">
       {[...ITEMS, ...SETTINGS].map((item, i) => {
-        const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+        const active =
+          item.href === "/"
+            ? pathname === "/" || pathname.startsWith("/rendite")
+            : pathname.startsWith(item.href);
         return (
           <Link
             key={item.href}

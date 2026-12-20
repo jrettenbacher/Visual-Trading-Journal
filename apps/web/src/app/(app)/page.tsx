@@ -1,19 +1,321 @@
+import {
+  type AssetType,
+  capitalOverview,
+  cashBalances,
+  type Decimal,
+  holdingsFromLots,
+  type Money,
+  money,
+} from "@vtj/core";
 import Link from "next/link";
+import { Donut, Gauge, OTHER_COLOR, SERIES, type Slice } from "@/components/charts";
+import { Amount, EmptyState, Panel, Tabs, td, th } from "@/components/ui";
+import { fmtDate, fmtMoney, fmtNumber, fmtPercent } from "@/lib/format";
+import { convertSafe, getPortfolio, type Portfolio } from "@/lib/portfolio";
+import { requireUser } from "@/lib/session";
+import { ZERO } from "@/lib/view-helpers";
+import { DEPOT_TABS } from "./depot-tabs";
 
-export default function DepotPage() {
-  return (
-    <div className="space-y-4">
-      <h1 className="text-base font-semibold">Depotübersicht</h1>
-      <section className="rounded border border-border bg-panel p-6">
-        <h2 className="mb-2 text-base font-semibold">Kennzahlen folgen in M3</h2>
-        <p className="text-sm text-muted">
+export const dynamic = "force-dynamic";
+
+const ASSET_LABEL: Record<AssetType, string> = {
+  "asset-long": "Asset-Long",
+  "asset-short": "Asset-Short",
+  "+C": "+C (Long-Call)",
+  "-C": "-C (Short-Call)",
+  "+P": "+P (Long-Put)",
+  "-P": "-P (Short-Put)",
+};
+
+/** Hebel: bis 1 grün, bis 2 gelb, darüber rot (Annahme, bis Jörg eigene Schwellen festlegt). */
+const LEVERAGE_ZONES = [
+  { to: 1, color: "#0aac23" },
+  { to: 2, color: "#d28e05" },
+  { to: 4, color: "#eb6263" },
+];
+const CASH_ZONES = [
+  { to: 0, color: "#eb6263" },
+  { to: 20, color: "#d28e05" },
+  { to: 100, color: "#0aac23" },
+];
+
+function latestNavCash(p: Portfolio): Money[] {
+  const latest = new Map<string, { date: string; cash: Decimal | null }>();
+  for (const n of p.input.navs) {
+    if (!p.ibkrIds.has(n.accountId)) continue;
+    const cur = latest.get(n.accountId);
+    if (!cur || n.date > cur.date) latest.set(n.accountId, { date: n.date, cash: n.cash });
+  }
+  const out: Money[] = [];
+  for (const [id, v] of latest) {
+    const base = p.ctx.baseCurrency.get(id);
+    if (v.cash && base) out.push(money(v.cash, base));
+  }
+  return out;
+}
+
+export default async function DepotPage() {
+  const session = await requireUser();
+  const p = await getPortfolio(session.user.id);
+  const tabs = <Tabs items={DEPOT_TABS} active="/" />;
+  if (!p) {
+    return (
+      <>
+        {tabs}
+        <EmptyState>
           Depots verbindest du unter{" "}
           <Link className="text-accent" href="/verbindungen">
             Verbindungen
           </Link>
           . Die Historie wird im Hintergrund geladen.
-        </p>
-      </section>
-    </div>
+        </EmptyState>
+      </>
+    );
+  }
+  const ccy = p.currency;
+  const asOf = p.asOf ?? new Date().toISOString().slice(0, 10);
+
+  // Barguthaben je Währung aus allen Geldbewegungen, Abgleich mit dem NAV-Cash von IBKR.
+  const balances = new Map<string, Decimal>();
+  for (const id of p.ibkrIds) {
+    for (const [c, v] of cashBalances(p.input, id, asOf)) {
+      balances.set(c, (balances.get(c) ?? ZERO).plus(v));
+    }
+  }
+  const navCash = latestNavCash(p);
+  const cashMoney: Money[] =
+    navCash.length === p.ibkrIds.size
+      ? navCash
+      : [...balances.entries()].map(([c, v]) => money(v, c));
+
+  let overview: ReturnType<typeof capitalOverview> | null = null;
+  try {
+    overview = capitalOverview({
+      holdings: holdingsFromLots(
+        p.analysis.fifo.openLots.filter((l) => p.ibkrIds.has(l.accountId)),
+      ),
+      cash: cashMoney,
+      currency: ccy,
+      fx: p.fx,
+      date: asOf,
+    });
+  } catch {
+    overview = null;
+  }
+  if (!overview) {
+    return (
+      <>
+        {tabs}
+        <EmptyState>
+          Für die Umrechnung nach {ccy} fehlen Wechselkurse. Nach dem nächsten Import sind sie da.
+        </EmptyState>
+      </>
+    );
+  }
+  const o = overview;
+  const num = (d: Decimal) => d.toNumber();
+  const fmt0 = (d: Decimal) => fmtMoney(d, ccy, 0);
+  const coveredBound = o.bound.amount.minus(o.leveraged.amount);
+  const capitalSlices: Slice[] = [
+    {
+      label: "Investiert",
+      value: num(o.invested.amount),
+      display: fmt0(o.invested.amount),
+      color: SERIES[0] ?? "",
+    },
+    {
+      label: "Gebunden (gedeckt)",
+      value: num(coveredBound),
+      display: fmt0(coveredBound),
+      color: SERIES[3] ?? "",
+    },
+    {
+      label: "Gehebelt",
+      value: num(o.leveraged.amount),
+      display: fmt0(o.leveraged.amount),
+      color: "#eb6263",
+    },
+    {
+      label: "Frei",
+      value: num(o.free.amount.isNegative() ? ZERO : o.free.amount),
+      display: fmt0(o.free.amount),
+      color: SERIES[2] ?? "",
+    },
+  ];
+  const top = o.byUnderlying.filter((u) => u.amount.amount.gt(0));
+  const positionSlices: Slice[] = top.slice(0, 6).map((u, i) => ({
+    label: u.symbol,
+    value: num(u.amount.amount),
+    display: fmt0(u.amount.amount),
+    color: SERIES[i] ?? OTHER_COLOR,
+  }));
+  const rest = top.slice(6).reduce((a, u) => a.plus(u.amount.amount), ZERO);
+  if (rest.gt(0))
+    positionSlices.push({
+      label: "Andere",
+      value: num(rest),
+      display: fmt0(rest),
+      color: OTHER_COLOR,
+    });
+  const typeSlices: Slice[] = (Object.keys(ASSET_LABEL) as AssetType[]).map((t, i) => ({
+    label: ASSET_LABEL[t],
+    value: num(o.byType[t].amount),
+    display: fmt0(o.byType[t].amount),
+    color: SERIES[i] ?? OTHER_COLOR,
+  }));
+  const leverage = o.leverage ? num(o.leverage) : null;
+  const cashRatio = o.cashRatio ? num(o.cashRatio) * 100 : null;
+  const sortedBalances = [...balances.entries()]
+    .filter(([, v]) => !v.isZero())
+    .sort(([a], [b]) => (a === ccy ? -1 : b === ccy ? 1 : a.localeCompare(b)));
+  const navCashSum =
+    navCash.length > 0
+      ? navCash.reduce((a, m) => a.plus(convertSafe(p, m.amount, m.currency, asOf) ?? ZERO), ZERO)
+      : null;
+  let balanceSum = ZERO;
+  for (const [c, v] of sortedBalances)
+    balanceSum = balanceSum.plus(convertSafe(p, v, c, asOf) ?? ZERO);
+
+  return (
+    <>
+      {tabs}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Panel title="Kapitalübersicht" className="lg:col-span-2">
+          <Donut slices={capitalSlices} empty="Keine offenen Positionen" />
+        </Panel>
+        <div className="grid gap-4">
+          <Panel>
+            <Gauge
+              label="Hebel"
+              value={leverage}
+              display={o.leverage ? fmtNumber(o.leverage, 1) : "-"}
+              min={0}
+              max={4}
+              zones={LEVERAGE_ZONES}
+              ticks={[0, 1, 2, 3, 4]}
+            />
+            {leverage != null && leverage > 2 ? (
+              <p className="mt-1 text-xs text-loss">
+                ● Alarmstufe rot: Es ist mehr Kapital gebunden bzw. investiert, als Cash und
+                Investments hergeben. Hebel reduzieren.
+              </p>
+            ) : null}
+          </Panel>
+          <Panel>
+            <Gauge
+              label="Cashquote"
+              value={cashRatio}
+              display={o.cashRatio ? fmtPercent(o.cashRatio, 1) : "-"}
+              min={0}
+              max={100}
+              zones={CASH_ZONES}
+              ticks={[0, 100]}
+            />
+          </Panel>
+        </div>
+        <Panel
+          title={`Positionsverteilung (${top.length} Positionen)`}
+          className="lg:col-span-1"
+          footer={<Link href="/positionen">» Offene Positionen</Link>}
+        >
+          <Donut slices={positionSlices} empty="Keine offenen Positionen" />
+        </Panel>
+        <Panel title="Asset-Typen" className="lg:col-span-2">
+          <Donut slices={typeSlices} empty="Keine offenen Positionen" />
+        </Panel>
+        <Panel title="Kapitalübersicht" className="lg:col-span-1">
+          <dl className="space-y-3 text-sm" data-testid="capital-overview">
+            <div>
+              <dt className="inline">Freies Kapital: </dt>
+              <dd className="inline font-semibold">
+                <Amount value={o.free.amount} currency={ccy} converted />
+              </dd>{" "}
+              <span className="text-muted">(von {fmtMoney(o.cash.amount, ccy)})</span>
+            </div>
+            <div>
+              <dt className="inline">Gebundenes Kapital: </dt>
+              <dd className="inline">
+                <Amount value={o.bound.amount} currency={ccy} converted />
+              </dd>
+            </div>
+            <div>
+              <dt className="inline">Investiertes Kapital zum Kaufwert: </dt>
+              <dd className="inline">
+                <Amount value={o.invested.amount} currency={ccy} converted />
+              </dd>
+            </div>
+            <div>
+              <dt className="inline">Cash und Investments zum Kaufwert (Σ): </dt>
+              <dd className="inline">
+                <Amount value={o.cashAndInvestments.amount} currency={ccy} converted />
+              </dd>
+            </div>
+            <div>
+              <dt className="inline">Cashquote: </dt>
+              <dd className="inline">{o.cashRatio ? fmtPercent(o.cashRatio, 1) : "-"}</dd>
+            </div>
+            <div>
+              <dt className="inline">Hebel: </dt>
+              <dd className="inline">{o.leverage ? fmtNumber(o.leverage, 2) : "-"}</dd>
+            </div>
+          </dl>
+        </Panel>
+        <Panel
+          title="Barguthaben"
+          className="lg:col-span-2"
+          footer={<Link href="/bar">» Bar-Transaktionen</Link>}
+        >
+          <p className="mb-2 text-[11px] text-muted">
+            Je Währung aus allen importierten Buchungen.
+          </p>
+          <table className="w-full text-xs" data-testid="cash-balances">
+            <thead>
+              <tr>
+                <th className={th}>Währung</th>
+                <th className={th}>Wechselkurs zu {ccy}</th>
+                <th className={`${th} text-right`}>Wert</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sortedBalances.map(([c, v]) => {
+                const rate = c === ccy ? null : convertSafe(p, ZERO.plus(1), c, asOf);
+                return (
+                  <tr key={c} className="border-t border-border">
+                    <td className={td}>{c}</td>
+                    <td className={td}>{rate ? fmtMoney(rate, ccy, 5) : "-"}</td>
+                    <td className={`${td} text-right`}>
+                      <Amount value={v} currency={c} />
+                    </td>
+                  </tr>
+                );
+              })}
+              <tr className="border-t border-border font-semibold">
+                <td className={td} colSpan={2}>
+                  Summe in {ccy} (Anzeigewährung)
+                </td>
+                <td className={`${td} text-right`}>
+                  <Amount value={balanceSum} currency={ccy} converted />
+                </td>
+              </tr>
+              <tr className="border-t border-border text-muted">
+                <td className={td} colSpan={2}>
+                  Cash laut IBKR (NAV vom {fmtDate(asOf)})
+                </td>
+                <td className={`${td} text-right`}>
+                  {navCashSum ? <Amount value={navCashSum} currency={ccy} converted /> : "-"}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          {navCashSum?.minus(balanceSum).abs().gt(1) ? (
+            <p className="mt-2 text-[11px] text-amber-300">
+              Die Summe aus den importierten Buchungen weicht vom Cash laut IBKR ab. Meist fehlt ein
+              Teil der Historie (Einzahlungen vor dem ersten Import); Freies Kapital und Cashquote
+              rechnen mit dem Wert von IBKR.
+            </p>
+          ) : null}
+        </Panel>
+      </div>
+    </>
   );
 }

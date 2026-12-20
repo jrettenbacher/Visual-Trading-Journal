@@ -80,12 +80,13 @@ test("Registrierung, Pflicht-2FA und Login mit TOTP", async ({ page }) => {
   await page.getByRole("button", { name: "Bestätigen" }).click();
   await expect(page.getByTestId("user-email")).toHaveAttribute("data-email", email);
   await expect(page.getByRole("heading", { name: "Depotübersicht" })).toBeVisible();
-  await page.getByRole("link", { name: "Positionen" }).click();
+  const nav = page.getByRole("navigation", { name: "Hauptnavigation" });
+  await nav.getByRole("link", { name: "Positionen" }).click();
   await expect(page).toHaveURL(/\/positionen$/);
 
   // Flex-Verbindung anlegen: Eingaben werden geprüft, der Token verschlüsselt gespeichert
   // und das Laden der Historie für den Worker eingeplant.
-  await page.getByRole("link", { name: "Verbindungen" }).click();
+  await nav.getByRole("link", { name: "Verbindungen" }).click();
   await expect(page.getByRole("heading", { name: "IBKR-Verbindungen" })).toBeVisible();
   await page.getByLabel("Name").fill("E2E-Depot");
   await page.getByLabel("Flex-Token").fill("abc");
