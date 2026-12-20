@@ -137,10 +137,10 @@ export function NewConnectionForm() {
 
 export function SyncButtons({
   connectionId,
-  showBackfill,
+  historyComplete,
 }: {
   connectionId: string;
-  showBackfill: boolean;
+  historyComplete: boolean;
 }) {
   const [state, action, pending] = useActionState(requestSync, {});
   const button =
@@ -151,11 +151,20 @@ export function SyncButtons({
       <button type="submit" name="mode" value="daily" disabled={pending} className={button}>
         Aktualisieren
       </button>
-      {showBackfill ? (
-        <button type="submit" name="mode" value="backfill" disabled={pending} className={button}>
-          Historie laden
-        </button>
-      ) : null}
+      <button
+        type="submit"
+        name="mode"
+        value="backfill"
+        disabled={pending}
+        className={button}
+        title={
+          historyComplete
+            ? "Holt Zeiträume der Historie nach, die noch nicht importiert sind (z. B. nach Fehler 1003)"
+            : undefined
+        }
+      >
+        {historyComplete ? "Lücken nachladen" : "Historie laden"}
+      </button>
       <Message state={state} />
     </form>
   );

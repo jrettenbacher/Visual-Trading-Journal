@@ -98,7 +98,7 @@ export default async function ConnectionsPage() {
                 {c.queryIds.activity ?? "–"}
               </span>
               <div className="ml-auto">
-                <SyncButtons connectionId={c.id} showBackfill={!c.backfillCompletedAt} />
+                <SyncButtons connectionId={c.id} historyComplete={c.backfillCompletedAt != null} />
               </div>
             </header>
 
