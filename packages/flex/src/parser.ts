@@ -337,6 +337,38 @@ export interface FlexReport {
   skippedElements: Record<string, number>;
 }
 
+// ---------------------------------------------------------------- Rohzeilen
+
+const ROW_SCHEMAS = {
+  Trade: tradeSchema,
+  Transfer: transferSchema,
+  CashTransaction: cashTransactionSchema,
+  CorporateAction: corporateActionSchema,
+  OpenPosition: openPositionSchema,
+  EquitySummaryByReportDateInBase: navSchema,
+} as const;
+
+export type RawRowSection = keyof typeof ROW_SCHEMAS;
+export type RawRow<S extends RawRowSection> = z.infer<(typeof ROW_SCHEMAS)[S]> & RowMeta;
+
+/**
+ * Prüft eine gespeicherte Rohzeile (Spalte `raw` der Faktentabellen) mit
+ * demselben Schema wie beim Import. So rechnet der Rechenkern aus der
+ * Datenbank mit genau denselben Feldern wie aus einer Flex-Datei.
+ */
+export function parseRawRow<S extends RawRowSection>(
+  section: S,
+  key: string,
+  raw: Attrs,
+): RawRow<S> {
+  const result = ROW_SCHEMAS[section].safeParse(raw);
+  if (!result.success) {
+    const issues = result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+    throw new FlexParseError(`${section} ${key}: ungültige Zeile (${issues})`);
+  }
+  return { ...(result.data as z.infer<(typeof ROW_SCHEMAS)[S]>), key, raw } as RawRow<S>;
+}
+
 // ---------------------------------------------------------------- Hilfen
 
 export class FlexParseError extends Error {

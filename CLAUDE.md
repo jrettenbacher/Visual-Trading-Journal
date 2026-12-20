@@ -9,7 +9,9 @@ Projektplan: https://claude.ai/artifact/4Cy7Ku16rYD7qpYZ2V9WKq
 ## Aufbau
 
 - `apps/web`: Next.js 16 (App Router), Oberfläche und API, Better Auth (Passwort + TOTP)
-- `apps/worker`: pg-boss-Worker; Befehle `migrate`, `run-once` (Container Apps Job), `serve`
+- `apps/worker`: pg-boss-Worker; Befehle `migrate`, `run-once` (Container Apps Job), `serve`,
+  `recompute`; rechnet nach jedem vollständigen Import Lots, Schließungen, Kampagnen und den
+  Abgleich mit IBKR neu (`apps/worker/src/core/recompute.ts`, Tabellen in `schema/derived.ts`)
 - `packages/core`: reine Rechenlogik ohne Datenbank und Netzwerk: Geld, Wechselkurse,
   FIFO/Lots, Trade-Liste je Order, Kampagnen, Optionsstatistik, Kapitalbindung, TWR,
   Rendite & Cashflow, Abgleich mit IBKR. Einstieg `analyze()`; Eingabe ist `CoreInput`,

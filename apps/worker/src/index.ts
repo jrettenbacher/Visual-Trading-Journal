@@ -1,5 +1,6 @@
-import { requireDatabaseUrl } from "@vtj/db";
+import { createDb, createPool, requireDatabaseUrl, schema } from "@vtj/db";
 import { runMigrations } from "@vtj/db/migrate";
+import { connectionsWithoutCheck, recomputeConnection } from "./core/recompute.ts";
 import { enqueueDueDailyImports } from "./flex/schedule.ts";
 import { QUEUES } from "./jobs.ts";
 import { startWorker, waitForJobs, waitForQueueIdle } from "./worker.ts";
@@ -14,6 +15,7 @@ const RUN_ONCE_MAX_MS = 55 * 60_000;
  *   run-once  fällige tägliche Importe anlegen, Warteschlangen abarbeiten und
  *             beenden (zeitgesteuerter Container Apps Job, alle 10 Minuten)
  *   serve     dauerhaft laufen (lokale Entwicklung)
+ *   recompute Lots, Kampagnen und Abgleich aller Depots neu berechnen
  */
 async function main(command: string | undefined): Promise<void> {
   const url = requireDatabaseUrl();
@@ -33,6 +35,11 @@ async function main(command: string | undefined): Promise<void> {
         const daily = await enqueueDueDailyImports(worker.db, worker.boss);
         if (daily.length > 0) console.log(`${daily.length} tägliche Importe angelegt`);
         await waitForQueueIdle(worker.db, QUEUES.flexSync, RUN_ONCE_MAX_MS);
+        // Depots, die noch nie gerechnet wurden (z. B. Daten aus der Zeit vor M2).
+        for (const id of await connectionsWithoutCheck(worker.db)) {
+          await recomputeConnection(worker.db, id);
+          console.log(`Verbindung ${id} neu berechnet`);
+        }
         console.log("Alle Jobs erledigt");
       } finally {
         await worker.stop();
@@ -59,8 +66,26 @@ async function main(command: string | undefined): Promise<void> {
       process.on("SIGINT", shutdown);
       return;
     }
+    case "recompute": {
+      const pool = createPool(url);
+      const db = createDb(pool);
+      try {
+        const connections = await db
+          .select({ id: schema.flexConnection.id, label: schema.flexConnection.label })
+          .from(schema.flexConnection);
+        for (const c of connections) {
+          const r = await recomputeConnection(db, c.id);
+          console.log(`${c.label}: ${JSON.stringify(r.accounts)}`);
+        }
+      } finally {
+        await pool.end();
+      }
+      return;
+    }
     default:
-      throw new Error(`Unbekannter Befehl "${command}". Erlaubt: migrate, run-once, serve`);
+      throw new Error(
+        `Unbekannter Befehl "${command}". Erlaubt: migrate, run-once, serve, recompute`,
+      );
   }
 }
 
