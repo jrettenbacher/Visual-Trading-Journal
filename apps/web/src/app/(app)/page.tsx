@@ -11,6 +11,8 @@ import Link from "next/link";
 import { Donut, Gauge, OTHER_COLOR, SERIES, type Slice } from "@/components/charts";
 import { Amount, EmptyState, Panel, Tabs, td, th } from "@/components/ui";
 import { fmtDate, fmtMoney, fmtNumber, fmtPercent } from "@/lib/format";
+import { UNASSIGNED, UNASSIGNED_LABEL } from "@/lib/journal";
+import { type Journal, loadJournal } from "@/lib/journal-db";
 import { convertSafe, getPortfolio, type Portfolio } from "@/lib/portfolio";
 import { requireUser } from "@/lib/session";
 import { ZERO } from "@/lib/view-helpers";
@@ -54,9 +56,53 @@ function latestNavCash(p: Portfolio): Money[] {
   return out;
 }
 
+/**
+ * Kapitalbindung (investiert + gebunden) je Risikoklasse bzw. Branche. Basiswerte
+ * ohne Eintrag erscheinen als eigenes Stück "nicht zugeordnet" (grau).
+ */
+function journalSlices(
+  byUnderlying: { underlyingKey: string; amount: Money }[],
+  journal: Journal,
+  field: "riskClass" | "sector",
+  fmt0: (d: Decimal) => string,
+): { slices: Slice[]; unassigned: number } {
+  const sums = new Map<string, Decimal>();
+  let unassigned = 0;
+  for (const u of byUnderlying) {
+    const v = journal.positions.get(u.underlyingKey)?.[field] ?? null;
+    if (!v) unassigned++;
+    const k = v ?? UNASSIGNED;
+    sums.set(k, (sums.get(k) ?? ZERO).plus(u.amount.amount));
+  }
+  const named = [...sums.entries()]
+    .filter(([k]) => k !== UNASSIGNED)
+    .sort((a, b) => b[1].cmp(a[1]));
+  const slices: Slice[] = named.slice(0, 7).map(([k, v], i) => ({
+    label: k,
+    value: v.toNumber(),
+    display: fmt0(v),
+    color: SERIES[i] ?? OTHER_COLOR,
+  }));
+  const rest = named.slice(7).reduce((a, [, v]) => a.plus(v), ZERO);
+  if (rest.gt(0))
+    slices.push({ label: "Andere", value: rest.toNumber(), display: fmt0(rest), color: "#9aa0b8" });
+  const none = sums.get(UNASSIGNED);
+  if (none?.gt(0))
+    slices.push({
+      label: UNASSIGNED_LABEL,
+      value: none.toNumber(),
+      display: fmt0(none),
+      color: OTHER_COLOR,
+    });
+  return { slices, unassigned };
+}
+
 export default async function DepotPage() {
   const session = await requireUser();
-  const p = await getPortfolio(session.user.id);
+  const [p, journal] = await Promise.all([
+    getPortfolio(session.user.id),
+    loadJournal(session.user.id),
+  ]);
   const tabs = <Tabs items={DEPOT_TABS} active="/" />;
   if (!p) {
     return (
@@ -163,6 +209,8 @@ export default async function DepotPage() {
     display: fmt0(o.byType[t].amount),
     color: SERIES[i] ?? OTHER_COLOR,
   }));
+  const risk = journalSlices(top, journal, "riskClass", fmt0);
+  const sector = journalSlices(top, journal, "sector", fmt0);
   const leverage = o.leverage ? num(o.leverage) : null;
   const cashRatio = o.cashRatio ? num(o.cashRatio) * 100 : null;
   const sortedBalances = [...balances.entries()]
@@ -213,6 +261,36 @@ export default async function DepotPage() {
             />
           </Panel>
         </div>
+        <Panel
+          title="Risikoverteilung"
+          className="lg:col-span-1"
+          footer={
+            risk.unassigned > 0 ? (
+              <Link href="/positionen?risiko=-">» Zuordnung vervollständigen</Link>
+            ) : (
+              <Link href="/positionen">» Offene Positionen</Link>
+            )
+          }
+        >
+          <div data-testid="risk-distribution">
+            <Donut slices={risk.slices} empty="Keine offenen Positionen" />
+          </div>
+        </Panel>
+        <Panel
+          title="Branchenverteilung"
+          className="lg:col-span-2"
+          footer={
+            sector.unassigned > 0 ? (
+              <Link href="/positionen?branche=-">» Zuordnung vervollständigen</Link>
+            ) : (
+              <Link href="/positionen">» Offene Positionen</Link>
+            )
+          }
+        >
+          <div data-testid="sector-distribution">
+            <Donut slices={sector.slices} empty="Keine offenen Positionen" />
+          </div>
+        </Panel>
         <Panel
           title={`Positionsverteilung (${top.length} Positionen)`}
           className="lg:col-span-1"

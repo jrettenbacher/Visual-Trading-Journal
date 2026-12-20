@@ -22,6 +22,13 @@
       "when": 1797761021520,
       "tag": "0002_derived_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797774550196,
+      "tag": "0003_journal",
+      "breakpoints": true
     }
   ]
 }

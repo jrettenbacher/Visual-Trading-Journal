@@ -1,7 +1,11 @@
 import { Decimal, isOption, type OrderRow } from "@vtj/core";
 import { fmtExpiry, fmtNumber, fmtQuantity, fmtRelativeDate, fmtTime } from "@/lib/format";
+import { orderRefKey } from "@/lib/journal";
+import { EMPTY_TRADE, type Journal, noteKey } from "@/lib/journal-db";
 import { convertSafe, type Portfolio } from "@/lib/portfolio";
+import { instrumentLabel } from "@/lib/view-helpers";
 import { ExpandableRows } from "./expandable-rows";
+import { CommentField, MoodPicker } from "./journal-inputs";
 import { Amount, InstrumentPill, Pct, Pill, rowClass, tableClass, td, th } from "./ui";
 
 const ZERO = new Decimal(0);
@@ -13,13 +17,6 @@ const ACTION: Record<OrderRow["action"], { label: string; cls: string }> = {
   assigned: { label: "Zugeteilt", cls: "bg-loss/20 text-loss" },
   exercised: { label: "Ausgeübt", cls: "bg-loss/20 text-loss" },
 };
-
-export function instrumentLabel(o: Pick<OrderRow, "instrument">): string {
-  const i = o.instrument;
-  if (!isOption(i)) return i.symbol;
-  const under = i.underlyingSymbol ?? i.symbol.split(/\s+/)[0] ?? i.symbol;
-  return `${under}: ${i.strike ? fmtNumber(i.strike, i.strike.isInteger() ? 0 : 2) : "?"} ${i.putCall ?? ""}`;
-}
 
 function ActionCell({ o }: { o: OrderRow }) {
   const a = ACTION[o.action];
@@ -64,18 +61,27 @@ export function OrderTable({
   orders,
   portfolio,
   today,
+  journal,
   showSum = true,
 }: {
   orders: OrderRow[];
   portfolio: Portfolio;
   today: string;
+  journal: Journal;
   showSum?: boolean;
 }) {
   let sumCash = ZERO;
   let sumFees = ZERO;
   let sumRealized = ZERO;
   let incomplete = false;
+  let moodSum = 0;
+  let moodCount = 0;
   for (const o of orders) {
+    const mood = journal.trades.get(noteKey("order", orderRefKey(o)))?.mood;
+    if (mood != null) {
+      moodSum += mood;
+      moodCount++;
+    }
     const c = convertSafe(portfolio, o.netCash, o.instrument.currency, o.date);
     const f = convertSafe(portfolio, o.commission, o.instrument.currency, o.date);
     const r = convertSafe(portfolio, o.realized, o.instrument.currency, o.date);
@@ -116,6 +122,8 @@ export function OrderTable({
             const noCash = o.netCash.isZero();
             const muted = noCash && isOption(o.instrument);
             const opt = isOption(o.instrument);
+            const refKey = orderRefKey(o);
+            const note = journal.trades.get(noteKey("order", refKey)) ?? EMPTY_TRADE;
             const details = o.partial
               ? o.executions.map((e) => (
                   <tr key={e.key} className="border-t border-border/50 bg-black/20 text-muted">
@@ -194,8 +202,12 @@ export function OrderTable({
                     <td className={`${td} text-right`}>
                       <Amount value={o.realized} currency={ccyT} dash />
                     </td>
-                    <td className={`${td} text-center font-semibold`}>k.A.</td>
-                    <td className={td} />
+                    <td className={`${td} text-center text-gray-200`}>
+                      <MoodPicker kind="order" refKey={refKey} initial={note.mood} />
+                    </td>
+                    <td className={`${td} text-gray-200`}>
+                      <CommentField kind="order" refKey={refKey} initial={note.comment} />
+                    </td>
                   </>
                 }
               />
@@ -224,7 +236,10 @@ export function OrderTable({
               <td className={`${td} text-right`}>
                 <Amount value={sumRealized} currency={ccy} converted />
               </td>
-              <td colSpan={2} />
+              <td className={`${td} text-center`} title="Durchschnitt der vergebenen Stimmungen">
+                {moodCount > 0 ? `Ø ${fmtNumber(String(moodSum / moodCount), 1)}` : "k.A."}
+              </td>
+              <td className={td} />
             </tr>
           </tfoot>
         ) : null}

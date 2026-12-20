@@ -242,6 +242,31 @@ export function SearchForm({
   );
 }
 
+/** Download der aktuellen Ansicht als CSV (gleiche Suche und Filter). */
+export function ExportLink({
+  view,
+  params,
+}: {
+  view: string;
+  params: Record<string, string | undefined>;
+}) {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v) sp.set(k, v);
+  const qs = sp.toString();
+  return (
+    <a
+      href={`/api/export/${view}${qs ? `?${qs}` : ""}`}
+      download
+      aria-label="Als CSV exportieren"
+      title="Als CSV exportieren (Excel)"
+      className="rounded border border-border bg-nav px-2 py-1 text-sm leading-none text-muted hover:text-white"
+      data-testid="export-csv"
+    >
+      ⤓
+    </a>
+  );
+}
+
 export function Panel({
   title,
   children,

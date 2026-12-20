@@ -120,4 +120,56 @@ describe.skipIf(!url)("Schema Depots", () => {
       }),
     ).rejects.toThrow();
   });
+
+  it("speichert Journal-Einträge je Nutzer und IBKR-Schlüssel", async () => {
+    await inRollback(async (db) => {
+      const userId = await createUser(db);
+      await db.insert(schema.tradeNote).values({
+        userId,
+        kind: "order",
+        refKey: "U1|9001|265598",
+        mood: 8,
+        comment: "Rollover nach Earnings",
+      });
+      await db
+        .insert(schema.tradeNote)
+        .values({ userId, kind: "order", refKey: "U1|9001|265598", mood: 3 })
+        .onConflictDoUpdate({
+          target: [schema.tradeNote.userId, schema.tradeNote.kind, schema.tradeNote.refKey],
+          set: { mood: 3 },
+        });
+      const notes = await db
+        .select()
+        .from(schema.tradeNote)
+        .where(eq(schema.tradeNote.userId, userId));
+      expect(notes).toHaveLength(1);
+      expect(notes[0]).toMatchObject({ mood: 3, comment: "Rollover nach Earnings" });
+
+      await db
+        .insert(schema.positionNote)
+        .values({ userId, underlyingKey: "4815747", symbol: "NVDA", riskClass: "A" });
+      const [pos] = await db
+        .select()
+        .from(schema.positionNote)
+        .where(eq(schema.positionNote.userId, userId));
+      expect(pos).toMatchObject({ symbol: "NVDA", riskClass: "A", sector: null });
+    });
+  });
+
+  it("lehnt Stimmungen außerhalb von 1–10 ab", async () => {
+    await expect(
+      inRollback(async (db) => {
+        const userId = await createUser(db);
+        await db
+          .insert(schema.tradeNote)
+          .values({ userId, kind: "order", refKey: "U1|1", mood: 11 });
+      }),
+    ).rejects.toThrow();
+    await expect(
+      inRollback(async (db) => {
+        const userId = await createUser(db);
+        await db.insert(schema.tradeNote).values({ userId, kind: "lot", refKey: "U1|1" });
+      }),
+    ).rejects.toThrow();
+  });
 });

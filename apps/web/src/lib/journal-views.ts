@@ -1,0 +1,127 @@
+import { type Campaign, classifyCashTransaction, type OrderRow } from "@vtj/core";
+import {
+  cashRefKey,
+  choiceOptions,
+  matchesChoice,
+  matchesMood,
+  orderRefKey,
+  RISK_CLASS_SUGGESTIONS,
+  SECTOR_SUGGESTIONS,
+  UNASSIGNED,
+  UNASSIGNED_LABEL,
+} from "./journal";
+import { EMPTY_POSITION, EMPTY_TRADE, type Journal, noteKey } from "./journal-db";
+import type { Portfolio } from "./portfolio";
+import { instrumentLabel, matches } from "./view-helpers";
+
+/**
+ * Gemeinsame Auswahl der Zeilen für Seiten und CSV-Export, damit der Export
+ * genau das enthält, was die Seite mit denselben Filtern zeigt.
+ */
+
+export interface TradeFilters {
+  q: string;
+  stimmung: string;
+  kommentar: string;
+}
+
+export interface PositionFilters {
+  q: string;
+  risiko: string;
+  branche: string;
+}
+
+export const COMMENT_FILTERS = [
+  { value: "", label: "alle Kommentare" },
+  { value: "mit", label: "mit Kommentar" },
+  { value: "ohne", label: "ohne Kommentar" },
+] as const;
+
+function matchesComment(filter: string, comment: string | null): boolean {
+  if (filter === "mit") return !!comment;
+  if (filter === "ohne") return !comment;
+  return true;
+}
+
+export function filterOrders(p: Portfolio, journal: Journal, f: TradeFilters): OrderRow[] {
+  return p.analysis.orders.filter((o) => {
+    if (!p.ibkrIds.has(o.accountId) || o.instrument.assetCategory === "CASH") return false;
+    const note = journal.trades.get(noteKey("order", orderRefKey(o))) ?? EMPTY_TRADE;
+    return (
+      matchesMood(f.stimmung, note.mood) &&
+      matchesComment(f.kommentar, note.comment) &&
+      matches(
+        f.q,
+        o.instrument.symbol,
+        o.instrument.underlyingSymbol,
+        instrumentLabel(o),
+        note.comment,
+      )
+    );
+  });
+}
+
+export function filterCash(p: Portfolio, journal: Journal, f: TradeFilters) {
+  return p.input.cashTransactions
+    .filter((c) => p.ibkrIds.has(c.accountId))
+    .map((c) => {
+      const refKey = cashRefKey(c.accountId, c.key);
+      return {
+        ...c,
+        refKey,
+        cls: classifyCashTransaction(c.type, c.amount),
+        note: journal.trades.get(noteKey("cash", refKey)) ?? EMPTY_TRADE,
+      };
+    })
+    .filter(
+      (c) =>
+        matchesMood(f.stimmung, c.note.mood) &&
+        matchesComment(f.kommentar, c.note.comment) &&
+        matches(f.q, c.cls.label, c.type, c.description, c.symbol, c.note.comment),
+    )
+    .sort((a, b) => (a.dateTime < b.dateTime ? 1 : a.dateTime > b.dateTime ? -1 : 0));
+}
+
+export function positionNoteOf(journal: Journal, c: Pick<Campaign, "underlyingKey">) {
+  return journal.positions.get(c.underlyingKey) ?? EMPTY_POSITION;
+}
+
+export function filterCampaigns(
+  p: Portfolio,
+  journal: Journal,
+  status: Campaign["status"],
+  f: PositionFilters,
+): Campaign[] {
+  return p.analysis.campaigns.filter((c) => {
+    if (!p.ibkrIds.has(c.accountId) || c.status !== status) return false;
+    const note = positionNoteOf(journal, c);
+    return (
+      matchesChoice(f.risiko, note.riskClass) &&
+      matchesChoice(f.branche, note.sector) &&
+      matches(f.q, c.symbol, note.riskClass, note.sector)
+    );
+  });
+}
+
+/** Auswahl für Risikoklasse bzw. Branche: Vorschläge plus eigene Werte. */
+export function journalChoices(journal: Journal) {
+  const notes = [...journal.positions.values()];
+  return {
+    riskClasses: choiceOptions(
+      RISK_CLASS_SUGGESTIONS,
+      notes.map((n) => n.riskClass),
+    ),
+    sectors: choiceOptions(
+      SECTOR_SUGGESTIONS,
+      notes.map((n) => n.sector),
+    ),
+  };
+}
+
+export function choiceFilterOptions(all: string, values: string[]) {
+  return [
+    { value: "", label: all },
+    { value: UNASSIGNED, label: UNASSIGNED_LABEL },
+    ...values.map((v) => ({ value: v, label: v })),
+  ];
+}
