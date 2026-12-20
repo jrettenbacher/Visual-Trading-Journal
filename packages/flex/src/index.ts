@@ -1,5 +1,6 @@
 export * from "./anonymize.ts";
 export * from "./client.ts";
+export * from "./core-input.ts";
 export * from "./dates.ts";
 export * from "./errors.ts";
 export * from "./jobs.ts";

@@ -10,7 +10,10 @@ Projektplan: https://claude.ai/artifact/4Cy7Ku16rYD7qpYZ2V9WKq
 
 - `apps/web`: Next.js 16 (App Router), Oberfläche und API, Better Auth (Passwort + TOTP)
 - `apps/worker`: pg-boss-Worker; Befehle `migrate`, `run-once` (Container Apps Job), `serve`
-- `packages/core`: reine Rechenlogik ohne Datenbank und Netzwerk (Geld, später FIFO, Lots)
+- `packages/core`: reine Rechenlogik ohne Datenbank und Netzwerk: Geld, Wechselkurse,
+  FIFO/Lots, Trade-Liste je Order, Kampagnen, Optionsstatistik, Kapitalbindung, TWR,
+  Rendite & Cashflow, Abgleich mit IBKR. Einstieg `analyze()`; Eingabe ist `CoreInput`,
+  den `toCoreInput()` in `@vtj/flex` aus geparsten Flex-Dateien baut
 - `packages/flex`: Flex Web Service v3 (Client, Drosselung, Fehlercodes), XML-Parser,
   Token-Verschlüsselung, Anonymisierung; Job-Vertrag `flex-sync` zwischen Web und Worker
 - `fixtures/flex`: Flex-XML für Tests (synthetisch oder anonymisiert, nie echt)
