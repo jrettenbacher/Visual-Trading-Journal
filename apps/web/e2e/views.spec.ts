@@ -18,10 +18,10 @@ const databaseUrl = process.env.DATABASE_URL ?? "postgres://vtj:vtj@localhost:54
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const shots = process.env.SCREENSHOT_DIR;
 
-async function shot(page: Page, name: string) {
+async function shot(page: Page, name: string, fullPage = true) {
   if (!shots) return;
   mkdirSync(shots, { recursive: true });
-  await page.screenshot({ path: resolve(shots, `${name}.png`), fullPage: true });
+  await page.screenshot({ path: resolve(shots, `${name}.png`), fullPage });
 }
 
 /** Entfernt Nutzer, Depots und Rohdateien des Tests, damit DB-Tests danach dieselben Fixtures laden können. */
@@ -101,7 +101,42 @@ test("Depot, Positionen, Trades und Bar mit importierten Daten", async ({ page }
   const open = page.getByTestId("open-positions");
   await expect(open).toContainText("RUT");
   await expect(open).toContainText("Summe");
+
+  // Journal: Risikoklasse und Branche je Basiswert
+  const rutRow = open.locator("tr", { hasText: "RUT" }).first();
+  await rutRow.getByTestId("riskClass-button").click();
+  await page.getByLabel("Risikoklasse für RUT").fill("index");
+  await page.getByLabel("Risikoklasse für RUT").press("Enter");
+  await expect(rutRow.getByTestId("riskClass-button")).toHaveText("Index");
+  await rutRow.getByTestId("sector-button").click();
+  await page.getByLabel("Branche für RUT").fill("Index");
+  await page.getByLabel("Branche für RUT").press("Enter");
+  await expect(rutRow.getByTestId("sector-button")).toHaveText("Index");
+  await page.reload();
+  await expect(
+    open.locator("tr", { hasText: "RUT" }).first().getByTestId("riskClass-button"),
+  ).toHaveText("Index");
   await shot(page, "positionen-offen");
+
+  // Filter nach Risikoklasse
+  await page.getByLabel("Filter Risikoklasse").selectOption("Index");
+  await expect(page).toHaveURL(/risiko=Index/);
+  await expect(open).toContainText("RUT");
+  await page.getByLabel("Filter Risikoklasse").selectOption("-");
+  await expect(page).toHaveURL(/risiko=-/);
+  await expect(open).not.toContainText("RUT");
+  const posCsv = await page.request.get("/api/export/positionen?risiko=Index");
+  expect(posCsv.ok()).toBe(true);
+  const posText = await posCsv.text();
+  expect(posText).toContain("Symbol;Depot;Aktien");
+  expect(posText).toMatch(/RUT;.*;Index;Index/);
+
+  // Depotübersicht: Risiko- und Branchenverteilung
+  await page.goto("/");
+  await expect(page.getByTestId("risk-distribution")).toContainText("Index");
+  await expect(page.getByTestId("sector-distribution")).toContainText("Index");
+  await shot(page, "depot-verteilung");
+  await page.goto("/positionen");
 
   await page.getByRole("link", { name: "Abgeschlossene Positionen" }).click();
   await expect(page.getByTestId("closed-positions")).toBeVisible();
@@ -119,6 +154,34 @@ test("Depot, Positionen, Trades und Bar mit importierten Daten", async ({ page }
   await expect(page.getByLabel("Anzeigewährung")).toHaveValue("USD");
   await expect(trades.locator("tfoot")).toContainText("$");
   await shot(page, "trades");
+
+  // Journal: Stimmung und Kommentar je Trade
+  const firstRow = trades.locator("tbody tr").first();
+  await firstRow.getByTestId("mood-button").click();
+  await expect(page.getByRole("listbox", { name: "Stimmung wählen" })).toBeVisible();
+  // Ohne fullPage: die Größenänderung schließt das Aufklappmenü.
+  await shot(page, "stimmung-auswahl", false);
+  await page.getByRole("option", { name: "8", exact: true }).click();
+  await expect(firstRow.getByTestId("mood-button")).toContainText("8");
+  await firstRow.getByTestId("comment-button").click();
+  await page.getByLabel("Kommentar", { exact: true }).fill("Prämie früh mitgenommen");
+  await page.getByLabel("Kommentar", { exact: true }).press("Enter");
+  await expect(firstRow.getByTestId("comment-button")).toHaveText("Prämie früh mitgenommen");
+  await page.reload();
+  await expect(trades.locator("tbody tr").first().getByTestId("mood-button")).toContainText("8");
+  await expect(trades.locator("tbody tr").first()).toContainText("Prämie früh mitgenommen");
+  await expect(trades.locator("tfoot")).toContainText("Ø 8,0");
+  await shot(page, "trades-journal");
+
+  await page.getByLabel("Filter Stimmung").selectOption("8-10");
+  await expect(page).toHaveURL(/stimmung=8-10/);
+  await expect(trades.locator("tbody tr")).toHaveCount(1);
+  const tradesCsv = await page.request.get("/api/export/trades?stimmung=8-10");
+  const tradesText = await tradesCsv.text();
+  expect(tradesCsv.headers()["content-type"]).toContain("text/csv");
+  expect(tradesText).toContain(";8;Prämie früh mitgenommen");
+  expect(tradesText.trim().split("\r\n")).toHaveLength(2);
+  await page.goto("/trades");
   await page.getByLabel("Suche").fill("RUT");
   await page.getByLabel("Suche").press("Enter");
   await expect(page).toHaveURL(/q=RUT/);

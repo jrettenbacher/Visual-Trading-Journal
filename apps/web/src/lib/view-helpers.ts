@@ -1,6 +1,7 @@
-import { type Campaign, Decimal, type OptionKindStats } from "@vtj/core";
+import { type Campaign, Decimal, isOption, type OptionKindStats, type OrderRow } from "@vtj/core";
 import { todayInBerlin } from "@vtj/flex";
 import type { OptionStat } from "@/components/ui";
+import { fmtNumber } from "./format";
 
 export const ZERO = new Decimal(0);
 
@@ -60,4 +61,12 @@ export function matches(q: string, ...values: (string | null | undefined)[]): bo
 
 export function today(): string {
   return todayInBerlin();
+}
+
+/** Bezeichnung eines Instruments in der Trade-Liste, z. B. "NVDA: 135 C". */
+export function instrumentLabel(o: Pick<OrderRow, "instrument">): string {
+  const i = o.instrument;
+  if (!isOption(i)) return i.symbol;
+  const under = i.underlyingSymbol ?? i.symbol.split(/\s+/)[0] ?? i.symbol;
+  return `${under}: ${i.strike ? fmtNumber(i.strike, i.strike.isInteger() ? 0 : 2) : "?"} ${i.putCall ?? ""}`;
 }

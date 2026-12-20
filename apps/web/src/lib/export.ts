@@ -1,0 +1,229 @@
+import { isOption } from "@vtj/core";
+import { fmtDate, fmtTime } from "./format";
+import { type CsvValue, csvNumber, orderRefKey, toCsv } from "./journal";
+import { EMPTY_TRADE, type Journal, noteKey } from "./journal-db";
+import {
+  filterCampaigns,
+  filterCash,
+  filterOrders,
+  type PositionFilters,
+  positionNoteOf,
+  type TradeFilters,
+} from "./journal-views";
+import type { Portfolio } from "./portfolio";
+import { legTotals, ZERO } from "./view-helpers";
+
+/**
+ * CSV-Export der Bereiche mit denselben Filtern wie die Seite. Beträge
+ * ungerundet in Handelswährung, Zahlen mit Dezimalkomma (Excel, deutsch).
+ */
+
+export const EXPORT_VIEWS = ["positionen", "abgeschlossen", "trades", "bar"] as const;
+export type ExportView = (typeof EXPORT_VIEWS)[number];
+
+export function isExportView(v: string): v is ExportView {
+  return (EXPORT_VIEWS as readonly string[]).includes(v);
+}
+
+const ACTION_LABEL = {
+  buy: "Buy",
+  sell: "Sell",
+  expired: "Verfallen",
+  assigned: "Zugeteilt",
+  exercised: "Ausgeübt",
+} as const;
+
+const DIRECTION_LABEL = { open: "eröffnend", close: "schließend", mixed: "beides" } as const;
+
+const date = (d: string | null | undefined) => (d ? fmtDate(d) : "");
+
+export function buildExport(
+  view: ExportView,
+  p: Portfolio,
+  journal: Journal,
+  params: TradeFilters & PositionFilters,
+): string {
+  const accountName = new Map(p.selection.accounts.map((a) => [a.ibkrAccountId, a.name]));
+  const depot = (id: string) => accountName.get(id) ?? id;
+
+  if (view === "trades") {
+    const header = [
+      "Datum",
+      "Uhrzeit",
+      "Depot",
+      "Basiswert",
+      "Symbol",
+      "Art",
+      "Put/Call",
+      "Strike",
+      "Verfall",
+      "Aktion",
+      "Richtung",
+      "Anzahl",
+      "Ø Preis",
+      "Cashflow",
+      "Gebühren",
+      "Cashflow pro Aktie",
+      "Rendite Teilkapital",
+      "Realisiert (FIFO)",
+      "Währung",
+      "Stimmung",
+      "Kommentar",
+    ];
+    const rows = filterOrders(p, journal, params).map((o): CsvValue[] => {
+      const i = o.instrument;
+      const note = journal.trades.get(noteKey("order", orderRefKey(o))) ?? EMPTY_TRADE;
+      const opt = isOption(i);
+      return [
+        date(o.date),
+        fmtTime(o.dateTime),
+        depot(o.accountId),
+        opt ? (i.underlyingSymbol ?? i.symbol.split(/\s+/)[0]) : i.symbol,
+        i.symbol,
+        i.assetCategory,
+        i.putCall ?? "",
+        csvNumber(i.strike),
+        date(i.expiry),
+        ACTION_LABEL[o.action],
+        DIRECTION_LABEL[o.direction],
+        csvNumber(o.quantity),
+        csvNumber(o.avgPrice),
+        csvNumber(o.netCash),
+        csvNumber(o.commission),
+        opt ? csvNumber(o.cashflowPerShare) : "",
+        csvNumber(o.yieldOnStrike),
+        csvNumber(o.realized),
+        i.currency,
+        note.mood,
+        note.comment,
+      ];
+    });
+    return toCsv(header, rows);
+  }
+
+  if (view === "bar") {
+    const header = [
+      "Datum",
+      "Depot",
+      "Typ",
+      "IBKR-Typ",
+      "Betrag",
+      "Währung",
+      "Beschreibung",
+      "Symbol",
+      "Stimmung",
+      "Kommentar",
+    ];
+    const rows = filterCash(p, journal, params).map((c): CsvValue[] => [
+      date(c.date),
+      depot(c.accountId),
+      c.cls.label,
+      c.type,
+      csvNumber(c.amount),
+      c.currency,
+      c.description,
+      c.symbol,
+      c.note.mood,
+      c.note.comment,
+    ]);
+    return toCsv(header, rows);
+  }
+
+  if (view === "abgeschlossen") {
+    const header = [
+      "Symbol",
+      "Depot",
+      "Erster Trade",
+      "Letzter Trade",
+      "Haltedauer (Tage)",
+      "Trades",
+      "Σ Cashflow",
+      "Cashflow Optionen",
+      "Cashflow Aktien",
+      "Realisiert (FIFO)",
+      "Währung",
+      "Risikoklasse",
+      "Branche",
+    ];
+    const rows = filterCampaigns(p, journal, "closed", params)
+      .sort((a, b) => b.cashflow.total.cmp(a.cashflow.total))
+      .map((c): CsvValue[] => {
+        const note = positionNoteOf(journal, c);
+        return [
+          c.symbol,
+          depot(c.accountId),
+          date(c.firstDate),
+          date(c.lastDate),
+          c.holdingDays,
+          c.orderCount,
+          csvNumber(c.cashflow.total),
+          csvNumber(c.cashflow.options),
+          csvNumber(c.cashflow.stocks),
+          csvNumber(c.realized),
+          c.currency,
+          note.riskClass,
+          note.sector,
+        ];
+      });
+    return toCsv(header, rows);
+  }
+
+  const header = [
+    "Symbol",
+    "Depot",
+    "Aktien",
+    "Calls",
+    "Puts",
+    "Erster Trade",
+    "Letzter Trade",
+    "Nächster Verfall",
+    "Effektiver Einstiegspreis",
+    "Ø Kaufwert pro Aktie",
+    "Einstand Aktien",
+    "Trades",
+    "Σ Cashflow",
+    "Cashflow Optionen",
+    "Cashflow Aktien",
+    "Marktwert",
+    "Profit",
+    "Zusätzlicher Kapitalbedarf",
+    "Investiert Long",
+    "Investiert Short",
+    "Währung",
+    "Risikoklasse",
+    "Branche",
+  ];
+  const rows = filterCampaigns(p, journal, "open", params)
+    .sort((a, b) => a.symbol.localeCompare(b.symbol))
+    .map((c): CsvValue[] => {
+      const note = positionNoteOf(journal, c);
+      const legs = legTotals(c);
+      const qty = (pc: "P" | "C" | null) => legs.find((l) => l.putCall === pc)?.qty ?? ZERO;
+      return [
+        c.symbol,
+        depot(c.accountId),
+        csvNumber(qty(null)),
+        csvNumber(qty("C")),
+        csvNumber(qty("P")),
+        date(c.firstDate),
+        date(c.lastDate),
+        date(c.nextExpiry),
+        csvNumber(c.stock.effectiveCost),
+        csvNumber(c.stock.avgCost),
+        csvNumber(c.stock.cost),
+        c.orderCount,
+        csvNumber(c.cashflow.total),
+        csvNumber(c.cashflow.options),
+        csvNumber(c.cashflow.stocks),
+        csvNumber(c.marketValue),
+        csvNumber(c.profit),
+        csvNumber(c.bound),
+        csvNumber(c.investedLong),
+        csvNumber(c.investedShort),
+        c.currency,
+        note.riskClass,
+        note.sector,
+      ];
+    });
+  return toCsv(header, rows);
+}

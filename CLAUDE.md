@@ -11,7 +11,11 @@ Projektplan: https://claude.ai/artifact/4Cy7Ku16rYD7qpYZ2V9WKq
 - `apps/web`: Next.js 16 (App Router), Oberfläche und API, Better Auth (Passwort + TOTP).
   Seiten holen ihre Daten über `getPortfolio()` (`apps/web/src/lib/portfolio.ts`): Fakten der
   gewählten Depots → `analyze()`, je Prozess zwischengespeichert bis zum nächsten Import.
-  Depotwahl im Cookie, Anzeigewährung je Depot in `broker_account.display_currency`
+  Depotwahl im Cookie, Anzeigewährung je Depot in `broker_account.display_currency`.
+  Journal (Stimmung, Kommentar, Risikoklasse, Branche) in `position_note`/`trade_note`
+  (`packages/db/src/schema/journal.ts`), geladen je Anfrage über `loadJournal()`, gespeichert per
+  Server Action (`app/(app)/journal-actions.ts`); Filter und CSV-Export (`/api/export/<bereich>`)
+  teilen sich die Zeilenauswahl in `lib/journal-views.ts'
 - `apps/worker`: pg-boss-Worker; Befehle `migrate`, `run-once` (Container Apps Job), `serve`,
   `recompute`, `import-file <email> <datei.xml …>` (lokale Daten/E2E); rechnet nach jedem vollständigen Import Lots, Schließungen, Kampagnen und den
   Abgleich mit IBKR neu (`apps/worker/src/core/recompute.ts`, Tabellen in `schema/derived.ts`)
@@ -68,6 +72,8 @@ Workspace-Pakete werden nicht gebaut, sondern als TypeScript-Quellen importiert
 
 ## Fachbegriffe
 
+- Stimmung: 1–10 je Trade bzw. Bar-Buchung, jede Stufe mit eigenem Smiley, Standard "k.A.".
+- Risikoklasse und Branche: je Basiswert (conid), depotübergreifend; Freitext mit Vorschlägen.
 - Kampagne: alle Trades eines Basiswerts von der Eröffnung bis Aktien und Optionen auf null stehen.
 - Lot: offene oder geschlossene FIFO-Position mit Einstand.
 - Zuteilung: Short-Option wird ausgeübt, Aktien-Lot zum Strike entsteht.

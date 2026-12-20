@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { FilterBar } from "@/components/filter-bar";
 import {
   Amount,
   EmptyState,
+  ExportLink,
   InstrumentPill,
   OptionStatsBadges,
   rowClass,
-  SearchForm,
   str,
   Tabs,
   tableClass,
@@ -13,9 +14,11 @@ import {
   th,
 } from "@/components/ui";
 import { fmtShortDate } from "@/lib/format";
+import { loadJournal } from "@/lib/journal-db";
+import { choiceFilterOptions, filterCampaigns, journalChoices } from "@/lib/journal-views";
 import { convertSafe, getPortfolio } from "@/lib/portfolio";
 import { requireUser } from "@/lib/session";
-import { matches, mergeOptionStats, today, toOptionStats, ZERO } from "@/lib/view-helpers";
+import { mergeOptionStats, today, toOptionStats, ZERO } from "@/lib/view-helpers";
 import { POSITION_TABS } from "../tabs";
 
 export const dynamic = "force-dynamic";
@@ -26,8 +29,12 @@ export default async function ClosedPositionsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await requireUser();
-  const q = str((await searchParams).q);
-  const p = await getPortfolio(session.user.id);
+  const sp = await searchParams;
+  const filters = { q: str(sp.q), risiko: str(sp.risiko), branche: str(sp.branche) };
+  const [p, journal] = await Promise.all([
+    getPortfolio(session.user.id),
+    loadJournal(session.user.id),
+  ]);
   const tabs = <Tabs items={POSITION_TABS} active="/positionen/abgeschlossen" />;
   if (!p) {
     return (
@@ -38,9 +45,10 @@ export default async function ClosedPositionsPage({
     );
   }
   const t = today();
-  const campaigns = p.analysis.campaigns
-    .filter((c) => p.ibkrIds.has(c.accountId) && c.status === "closed" && matches(q, c.symbol))
-    .sort((a, b) => b.cashflow.total.cmp(a.cashflow.total));
+  const campaigns = filterCampaigns(p, journal, "closed", filters).sort((a, b) =>
+    b.cashflow.total.cmp(a.cashflow.total),
+  );
+  const choices = journalChoices(journal);
   let sumCash = ZERO;
   let sumOpt = ZERO;
   let sumStk = ZERO;
@@ -56,8 +64,25 @@ export default async function ClosedPositionsPage({
   return (
     <>
       {tabs}
-      <div className="mb-3 flex justify-end">
-        <SearchForm q={q} />
+      <div className="mb-3 flex items-center justify-end gap-2">
+        <FilterBar
+          q={filters.q}
+          selects={[
+            {
+              name: "risiko",
+              label: "Risikoklasse",
+              value: filters.risiko,
+              options: choiceFilterOptions("alle Risikoklassen", choices.riskClasses),
+            },
+            {
+              name: "branche",
+              label: "Branche",
+              value: filters.branche,
+              options: choiceFilterOptions("alle Branchen", choices.sectors),
+            },
+          ]}
+        />
+        <ExportLink view="abgeschlossen" params={filters} />
       </div>
       <div className="overflow-x-auto rounded border border-border bg-panel">
         <table className={tableClass} data-testid="closed-positions">

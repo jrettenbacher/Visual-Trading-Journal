@@ -1,16 +1,18 @@
 import type { Decimal } from "@vtj/core";
 import { addDays } from "@vtj/flex";
 import Link from "next/link";
+import { FilterBar } from "@/components/filter-bar";
+import { ChoiceField } from "@/components/journal-inputs";
 import { KpiStrip } from "@/components/kpi-strip";
 import { OrderTable } from "@/components/order-table";
 import {
   Amount,
   EmptyState,
+  ExportLink,
   OptionStatsBadges,
   Pct,
   QuantityPill,
   rowClass,
-  SearchForm,
   str,
   Tabs,
   tableClass,
@@ -18,16 +20,17 @@ import {
   th,
 } from "@/components/ui";
 import { fmtDaysUntil, fmtRelativeDate, fmtTime } from "@/lib/format";
+import { LIMITS } from "@/lib/journal";
+import { loadJournal } from "@/lib/journal-db";
+import {
+  choiceFilterOptions,
+  filterCampaigns,
+  journalChoices,
+  positionNoteOf,
+} from "@/lib/journal-views";
 import { convertSafe, getPortfolio } from "@/lib/portfolio";
 import { requireUser } from "@/lib/session";
-import {
-  legTotals,
-  matches,
-  mergeOptionStats,
-  today,
-  toOptionStats,
-  ZERO,
-} from "@/lib/view-helpers";
+import { legTotals, mergeOptionStats, today, toOptionStats, ZERO } from "@/lib/view-helpers";
 import { POSITION_TABS } from "./tabs";
 
 export const dynamic = "force-dynamic";
@@ -41,9 +44,13 @@ export default async function OpenPositionsPage({
 }) {
   const session = await requireUser();
   const sp = await searchParams;
-  const q = str(sp.q);
+  const filters = { q: str(sp.q), risiko: str(sp.risiko), branche: str(sp.branche) };
+  const q = filters.q;
   const days = RECENT_DAYS.includes(Number(str(sp.tage))) ? Number(str(sp.tage)) : 7;
-  const p = await getPortfolio(session.user.id);
+  const [p, journal] = await Promise.all([
+    getPortfolio(session.user.id),
+    loadJournal(session.user.id),
+  ]);
   if (!p) {
     return (
       <>
@@ -61,9 +68,10 @@ export default async function OpenPositionsPage({
   const t = today();
   const asOf = p.asOf ?? t;
   const ccy = p.currency;
-  const campaigns = p.analysis.campaigns
-    .filter((c) => p.ibkrIds.has(c.accountId) && c.status === "open" && matches(q, c.symbol))
-    .sort((a, b) => a.symbol.localeCompare(b.symbol));
+  const campaigns = filterCampaigns(p, journal, "open", filters).sort((a, b) =>
+    a.symbol.localeCompare(b.symbol),
+  );
+  const choices = journalChoices(journal);
 
   // Kurs je Stück der Aktie aus dem letzten Positionsbericht.
   const latestReport = new Map<string, string>();
@@ -122,6 +130,7 @@ export default async function OpenPositionsPage({
     sum.long = sum.long.plus(conv(c.investedLong, c.currency));
     sum.short = sum.short.plus(conv(c.investedShort, c.currency));
     const ccyC = c.currency;
+    const note = positionNoteOf(journal, c);
     return (
       <tr key={c.id} className={rowClass}>
         <td className={td}>
@@ -188,8 +197,28 @@ export default async function OpenPositionsPage({
           <Amount value={c.investedLong} currency={ccyC} dash /> /{" "}
           <Amount value={c.investedShort} currency={ccyC} dash />
         </td>
-        <td className={`${td} text-center text-muted`}>k.A.</td>
-        <td className={`${td} text-center text-muted`}>k.A.</td>
+        <td className={`${td} text-center`}>
+          <ChoiceField
+            field="riskClass"
+            underlyingKey={c.underlyingKey}
+            symbol={c.symbol}
+            initial={note.riskClass}
+            options={choices.riskClasses}
+            label="Risikoklasse"
+            maxLength={LIMITS.riskClass}
+          />
+        </td>
+        <td className={`${td} text-center`}>
+          <ChoiceField
+            field="sector"
+            underlyingKey={c.underlyingKey}
+            symbol={c.symbol}
+            initial={note.sector}
+            options={choices.sectors}
+            label="Branche"
+            maxLength={LIMITS.sector}
+          />
+        </td>
         <td className={td}>
           <OptionStatsBadges stats={toOptionStats(c.optionStats)} />
         </td>
@@ -207,7 +236,27 @@ export default async function OpenPositionsPage({
       <Tabs items={POSITION_TABS} active="/positionen" />
       <div className="mb-3 flex items-end justify-between gap-4">
         <KpiStrip portfolio={p} size="md" />
-        <SearchForm q={q} />
+        <div className="flex items-center gap-2">
+          <FilterBar
+            q={q}
+            hidden={{ tage: str(sp.tage) }}
+            selects={[
+              {
+                name: "risiko",
+                label: "Risikoklasse",
+                value: filters.risiko,
+                options: choiceFilterOptions("alle Risikoklassen", choices.riskClasses),
+              },
+              {
+                name: "branche",
+                label: "Branche",
+                value: filters.branche,
+                options: choiceFilterOptions("alle Branchen", choices.sectors),
+              },
+            ]}
+          />
+          <ExportLink view="positionen" params={filters} />
+        </div>
       </div>
       <div className="overflow-x-auto rounded border border-border bg-panel">
         <table className={tableClass} data-testid="open-positions">
@@ -311,7 +360,9 @@ export default async function OpenPositionsPage({
           {RECENT_DAYS.map((d) => (
             <Link
               key={d}
-              href={`/positionen?tage=${d}${q ? `&q=${encodeURIComponent(q)}` : ""}`}
+              href={`/positionen?${new URLSearchParams(
+                Object.entries({ ...filters, tage: String(d) }).filter(([, v]) => v),
+              ).toString()}`}
               aria-current={d === days ? "true" : undefined}
               className={`rounded px-2 py-1 ${d === days ? "bg-nav text-white" : "text-muted hover:text-white"}`}
             >
@@ -320,7 +371,7 @@ export default async function OpenPositionsPage({
           ))}
         </nav>
       </div>
-      <OrderTable orders={recent} portfolio={p} today={t} />
+      <OrderTable orders={recent} portfolio={p} today={t} journal={journal} />
       <Link href="/trades" className="mt-2 inline-block text-xs font-semibold text-accent">
         » alle Trades ansehen
       </Link>

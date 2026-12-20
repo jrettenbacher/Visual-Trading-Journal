@@ -1,20 +1,24 @@
-import { classifyCashTransaction } from "@vtj/core";
+import { FilterBar } from "@/components/filter-bar";
+import { CommentField, MoodPicker } from "@/components/journal-inputs";
 import {
   Amount,
   EmptyState,
+  ExportLink,
   Pagination,
   pageParams,
   rowClass,
-  SearchForm,
   str,
   tableClass,
   td,
   th,
 } from "@/components/ui";
 import { fmtShortDate, fmtTime } from "@/lib/format";
+import { MOOD_FILTERS } from "@/lib/journal";
+import { loadJournal } from "@/lib/journal-db";
+import { COMMENT_FILTERS, filterCash } from "@/lib/journal-views";
 import { convertSafe, getPortfolio } from "@/lib/portfolio";
 import { requireUser } from "@/lib/session";
-import { matches, today, ZERO } from "@/lib/view-helpers";
+import { today, ZERO } from "@/lib/view-helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -25,13 +29,30 @@ export default async function CashPage({
 }) {
   const session = await requireUser();
   const sp = await searchParams;
-  const q = str(sp.q);
+  const filters = { q: str(sp.q), stimmung: str(sp.stimmung), kommentar: str(sp.kommentar) };
   const { page, size } = pageParams(sp, 25);
-  const p = await getPortfolio(session.user.id);
+  const [p, journal] = await Promise.all([
+    getPortfolio(session.user.id),
+    loadJournal(session.user.id),
+  ]);
   const header = (
-    <div className="mb-3 flex items-center justify-between">
+    <div className="mb-3 flex items-center justify-between gap-4">
       <h1 className="text-lg font-semibold">Bar-Transaktionen</h1>
-      <SearchForm q={q} />
+      <div className="flex items-center gap-2">
+        <FilterBar
+          q={filters.q}
+          selects={[
+            { name: "stimmung", label: "Stimmung", value: filters.stimmung, options: MOOD_FILTERS },
+            {
+              name: "kommentar",
+              label: "Kommentar",
+              value: filters.kommentar,
+              options: COMMENT_FILTERS,
+            },
+          ]}
+        />
+        {p ? <ExportLink view="bar" params={filters} /> : null}
+      </div>
     </div>
   );
   if (!p) {
@@ -43,11 +64,7 @@ export default async function CashPage({
     );
   }
   const t = today();
-  const rows = p.input.cashTransactions
-    .filter((c) => p.ibkrIds.has(c.accountId))
-    .map((c) => ({ ...c, cls: classifyCashTransaction(c.type, c.amount) }))
-    .filter((c) => matches(q, c.cls.label, c.type, c.description, c.symbol))
-    .sort((a, b) => (a.dateTime < b.dateTime ? 1 : a.dateTime > b.dateTime ? -1 : 0));
+  const rows = filterCash(p, journal, filters);
   let sum = ZERO;
   let incomplete = false;
   for (const r of rows) {
@@ -81,7 +98,7 @@ export default async function CashPage({
               </tr>
             ) : null}
             {pageRows.map((r) => (
-              <tr key={`${r.accountId}|${r.key}`} className={rowClass}>
+              <tr key={r.refKey} className={rowClass}>
                 <td className={td}>
                   <div>{fmtShortDate(r.date, t)}</div>
                   {fmtTime(r.dateTime) !== "00:00" ? (
@@ -105,8 +122,12 @@ export default async function CashPage({
                     "-"
                   )}
                 </td>
-                <td className={`${td} text-center font-semibold`}>k.A.</td>
-                <td className={td} />
+                <td className={`${td} text-center text-gray-200`}>
+                  <MoodPicker kind="cash" refKey={r.refKey} initial={r.note.mood} />
+                </td>
+                <td className={`${td} text-gray-200`}>
+                  <CommentField kind="cash" refKey={r.refKey} initial={r.note.comment} />
+                </td>
               </tr>
             ))}
           </tbody>
@@ -130,7 +151,7 @@ export default async function CashPage({
           ) : null}
         </table>
       </div>
-      <Pagination page={page} pageSize={size} total={rows.length} params={{ q }} />
+      <Pagination page={page} pageSize={size} total={rows.length} params={filters} />
     </>
   );
 }
