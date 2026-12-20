@@ -71,6 +71,17 @@ export function toCoreInput(reports: FlexReport | readonly FlexReport[]): CoreIn
   const fxRates = new Map<string, FxRateInput>();
   const openPositions = new Map<string, OpenPositionInput>();
   const warnings: string[] = [];
+  const derivedRates = new Map<string, FxRateInput>();
+  const derive = (
+    date: string | null | undefined,
+    from: string | null | undefined,
+    to: string,
+    rate: Decimal | null,
+  ) => {
+    if (!date || !from || from === to || !rate || rate.lte(0)) return;
+    const k = `${date}|${from}|${to}`;
+    if (!derivedRates.has(k)) derivedRates.set(k, { date, from, to, rate });
+  };
 
   for (const report of list) {
     for (const s of report.statements) {
@@ -105,6 +116,7 @@ export function toCoreInput(reports: FlexReport | readonly FlexReport[]): CoreIn
             `${accountId}: Trade ${t.key} mit Gebühr in ${t.ibCommissionCurrency}, netCash fehlt`,
           );
         }
+        derive(tradeDate, instrument.currency, baseCcy, decOrNull(t.fxRateToBase));
         executions.set(`${accountId}|${t.key}`, {
           key: t.key,
           accountId,
@@ -172,6 +184,7 @@ export function toCoreInput(reports: FlexReport | readonly FlexReport[]): CoreIn
       for (const c of s.cashTransactions) {
         const date = c.dateTime?.slice(0, 10) ?? c.settleDate ?? c.reportDate;
         if (!date) continue;
+        derive(date, c.currency, baseCcy, decOrNull(c.fxRateToBase));
         cashTransactions.set(`${accountId}|${c.key}`, {
           key: c.key,
           accountId,
@@ -207,10 +220,12 @@ export function toCoreInput(reports: FlexReport | readonly FlexReport[]): CoreIn
 
       for (const p of s.openPositions) {
         if (p.levelOfDetail === "LOT") continue;
+        const pos = instrumentRef(p, known, baseCcy);
+        derive(p.reportDate, pos.currency, baseCcy, decOrNull(p.fxRateToBase));
         openPositions.set(`${accountId}|${p.key}`, {
           accountId,
           reportDate: p.reportDate,
-          instrument: instrumentRef(p, known, baseCcy),
+          instrument: pos,
           quantity: dec(p.position),
           markPrice: decOrNull(p.markPrice),
           positionValue: decOrNull(p.positionValue),
@@ -227,6 +242,14 @@ export function toCoreInput(reports: FlexReport | readonly FlexReport[]): CoreIn
         );
       }
     }
+  }
+
+  // Ohne Abschnitt "Conversion Rates" fehlen Tageskurse; dann aus dem
+  // fxRateToBase der Positionen, Trades und Buchungen ableiten (Kurs
+  // Handelswährung → Basiswährung am jeweiligen Tag).
+  for (const r of derivedRates.values()) {
+    const k = `${r.date}|${r.from}|${r.to}`;
+    if (!fxRates.has(k)) fxRates.set(k, r);
   }
 
   return {

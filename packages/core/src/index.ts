@@ -4,6 +4,7 @@ export * from "./capital.ts";
 export * from "./cash.ts";
 export * from "./cash-types.ts";
 export * from "./dates.ts";
+export * from "./expiry.ts";
 export * from "./fifo.ts";
 export * from "./fx.ts";
 export * from "./model.ts";
