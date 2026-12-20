@@ -129,4 +129,26 @@ describe("Rendite (TWR)", () => {
     expect(onlyA[1]?.flow.toString()).toBe("-500");
     expect(twr(onlyA).toString()).toBe("0");
   });
+
+  it("zählt ein Depot, das später in die Gruppe kommt, als Zufluss statt als Gewinn", () => {
+    const navs = [
+      nav("A", "2025-01-01", "1000"),
+      nav("A", "2025-01-02", "1100"),
+      nav("B", "2025-01-02", "5000"),
+      nav("A", "2025-01-03", "1100"),
+      nav("B", "2025-01-03", "5100"),
+    ];
+    const base = new Map([
+      ["A", "EUR"],
+      ["B", "EUR"],
+    ]);
+    const s = navSeries(navs, [], { ...ctx, accountIds: ["A", "B"], baseCurrency: base });
+    expect(s.map((p) => p.flow.toString())).toEqual(["0", "5000", "0"]);
+    // Tag 2: (6100 − 5000)/1000 − 1 = 10 %; Tag 3: 6200/6100 − 1
+    expect(s[1]?.return?.toString()).toBe("0.1");
+    expect(s[2]?.return?.toFixed(6)).toBe("0.016393");
+    const [row] = performanceByPeriod(s, "month");
+    expect(row?.flows.toString()).toBe("5000");
+    expect(row?.twr.toFixed(6)).toBe("0.118033");
+  });
 });

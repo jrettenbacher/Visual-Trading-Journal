@@ -12,6 +12,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@vtj/analysis": "workspace:*",
     "@vtj/core": "workspace:*",
     "@vtj/db": "workspace:*",
     "@vtj/flex": "workspace:*",

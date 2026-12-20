@@ -175,15 +175,21 @@ export function navSeries(
   let prev: Decimal | null = null;
   for (const date of dates) {
     let nav = ZERO;
+    // Ein Konto, das erst später Werte liefert (z. B. neues Depot in einer
+    // Gruppe), zählt am ersten Tag als Zufluss, nicht als Gewinn.
+    let joined = ZERO;
     for (const id of ids) {
       const v = byAccount.get(id)?.get(date);
-      if (v) last.set(id, v);
+      const base = ctx.baseCurrency.get(id) ?? ctx.currency;
+      if (v) {
+        if (!last.has(id) && prev != null) joined = joined.plus(toDisplay(ctx, v, base, date));
+        last.set(id, v);
+      }
       const cur = last.get(id);
       if (!cur) continue;
-      const base = ctx.baseCurrency.get(id) ?? ctx.currency;
       nav = nav.plus(toDisplay(ctx, cur, base, date));
     }
-    const flow = flowByDate.get(date) ?? ZERO;
+    const flow = (flowByDate.get(date) ?? ZERO).plus(joined);
     const ret = prev?.gt(0) ? nav.minus(flow).div(prev).minus(ONE) : null;
     out.push({ date, nav, flow, return: ret });
     prev = nav;

@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@vtj/analysis": "workspace:*",
     "@vtj/core": "workspace:*",
     "@vtj/db": "workspace:*",
     "@vtj/flex": "workspace:*",

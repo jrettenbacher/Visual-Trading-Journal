@@ -1,69 +1,44 @@
+import { KpiStrip } from "@/components/kpi-strip";
+import type { Portfolio, Selection } from "@/lib/portfolio";
 import { SignOutButton } from "./sign-out-button";
+import { ViewSwitcher } from "./view-switcher";
 
-interface Account {
-  id: string;
-  name: string;
-  displayCurrency: "EUR" | "USD";
-}
-
-const KPIS = ["Depotwert (NLV)", "KW", "Monat", "Jahr"] as const;
+const dateTime = new Intl.DateTimeFormat("de-DE", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "Europe/Berlin",
+});
 
 /**
  * Kopfzeile wie in der UI-Referenz: Depot-Umschalter, Anzeigewährung,
- * Aktualisieren, letztes Update und KPI-Leiste. Die Werte kommen ab M1/M3;
- * bis dahin zeigt die Leiste Platzhalter.
+ * Aktualisieren, letztes Update und KPI-Leiste.
  */
-export function TopBar({ userName, accounts }: { userName: string; accounts: Account[] }) {
-  const current = accounts[0];
+export function TopBar({
+  userName,
+  selection,
+  portfolio,
+}: {
+  userName: string;
+  selection: Selection;
+  portfolio: Portfolio | null;
+}) {
   return (
     <header className="flex items-center gap-6 border-b border-border bg-nav px-4 py-2 text-xs">
-      <div className="flex items-center gap-3">
-        <select
-          aria-label="Depot"
-          disabled={accounts.length === 0}
-          className="rounded bg-transparent font-semibold text-white disabled:text-muted"
-          defaultValue={current?.id}
-        >
-          {accounts.length === 0 ? (
-            <option>Kein Depot verbunden</option>
-          ) : (
-            accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))
-          )}
-        </select>
-        <select
-          aria-label="Anzeigewährung"
-          disabled={!current}
-          defaultValue={current?.displayCurrency ?? "EUR"}
-          className="rounded bg-transparent font-semibold text-white disabled:text-muted"
-        >
-          <option value="EUR">EUR</option>
-          <option value="USD">USD</option>
-        </select>
-        <button
-          type="button"
-          disabled
-          title="Aktualisieren (ab M1)"
-          className="text-muted disabled:opacity-50"
-        >
-          ↻
-        </button>
+      <ViewSwitcher
+        options={selection.options}
+        current={selection.key}
+        currency={selection.currency}
+      />
+      <div className="text-[11px]">
+        <div className="text-muted">letztes Update</div>
+        <div>{portfolio?.lastUpdate ? dateTime.format(portfolio.lastUpdate) : "–"}</div>
       </div>
-      <dl className="flex gap-6">
-        <div>
-          <dt className="text-muted">letztes Update</dt>
-          <dd>–</dd>
-        </div>
-        {KPIS.map((k) => (
-          <div key={k}>
-            <dt className="text-muted">{k}</dt>
-            <dd>–</dd>
-          </div>
-        ))}
-      </dl>
+      {portfolio ? <KpiStrip portfolio={portfolio} /> : null}
+      {portfolio?.currencyFallback ? (
+        <span className="text-[11px] text-amber-300">
+          Keine Kurse nach {selection.currency}, Anzeige in {portfolio.currency}
+        </span>
+      ) : null}
       <div className="ml-auto flex items-center gap-3">
         <span>
           Hi, <span data-testid="user-name">{userName}</span>

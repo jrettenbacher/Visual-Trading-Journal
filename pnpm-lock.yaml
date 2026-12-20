@@ -17,6 +17,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@vtj/analysis':
+        specifier: workspace:*
+        version: link:../../packages/analysis
       '@vtj/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -87,6 +90,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@vtj/analysis':
+        specifier: workspace:*
+        version: link:../../packages/analysis
       '@vtj/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -127,6 +133,28 @@ importers:
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+
+  packages/analysis:
+    dependencies:
+      '@vtj/core':
+        specifier: workspace:*
+        version: link:../core
+      '@vtj/db':
+        specifier: workspace:*
+        version: link:../db
+      '@vtj/flex':
+        specifier: workspace:*
+        version: link:../flex
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(kysely@0.29.9)(pg@8.23.1)
+    devDependencies:
+      '@types/node':
+        specifier: ^22.19.0
+        version: 22.20.8
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
 
   packages/core:
     dependencies:

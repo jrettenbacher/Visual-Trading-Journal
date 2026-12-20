@@ -1,6 +1,7 @@
 import { createDb, createPool, requireDatabaseUrl, schema } from "@vtj/db";
 import { runMigrations } from "@vtj/db/migrate";
 import { connectionsWithoutCheck, recomputeConnection } from "./core/recompute.ts";
+import { importFiles } from "./flex/import-file.ts";
 import { enqueueDueDailyImports } from "./flex/schedule.ts";
 import { QUEUES } from "./jobs.ts";
 import { startWorker, waitForJobs, waitForQueueIdle } from "./worker.ts";
@@ -16,8 +17,11 @@ const RUN_ONCE_MAX_MS = 55 * 60_000;
  *             beenden (zeitgesteuerter Container Apps Job, alle 10 Minuten)
  *   serve     dauerhaft laufen (lokale Entwicklung)
  *   recompute Lots, Kampagnen und Abgleich aller Depots neu berechnen
+ *   import-file <email> <datei.xml …>
+ *             Flex-XML von der Festplatte für einen Nutzer importieren
+ *             (lokale Entwicklung, Demo-Daten, E2E-Tests; nie echte Daten ins Repo)
  */
-async function main(command: string | undefined): Promise<void> {
+async function main(command: string | undefined, args: string[]): Promise<void> {
   const url = requireDatabaseUrl();
 
   switch (command) {
@@ -82,14 +86,27 @@ async function main(command: string | undefined): Promise<void> {
       }
       return;
     }
+    case "import-file": {
+      const [email, ...files] = args;
+      if (!email || files.length === 0)
+        throw new Error("Aufruf: import-file <email> <datei.xml …>");
+      const pool = createPool(url);
+      try {
+        const r = await importFiles(createDb(pool), email, files);
+        console.log(`Importiert für ${r.accounts.length} Depot(s)`);
+      } finally {
+        await pool.end();
+      }
+      return;
+    }
     default:
       throw new Error(
-        `Unbekannter Befehl "${command}". Erlaubt: migrate, run-once, serve, recompute`,
+        `Unbekannter Befehl "${command}". Erlaubt: migrate, run-once, serve, recompute, import-file`,
       );
   }
 }
 
-main(process.argv[2]).catch((err: unknown) => {
+main(process.argv[2], process.argv.slice(3)).catch((err: unknown) => {
   console.error(err);
   process.exit(1);
 });

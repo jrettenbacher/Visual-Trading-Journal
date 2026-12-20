@@ -8,9 +8,12 @@ Projektplan: https://claude.ai/artifact/4Cy7Ku16rYD7qpYZ2V9WKq
 
 ## Aufbau
 
-- `apps/web`: Next.js 16 (App Router), Oberfläche und API, Better Auth (Passwort + TOTP)
+- `apps/web`: Next.js 16 (App Router), Oberfläche und API, Better Auth (Passwort + TOTP).
+  Seiten holen ihre Daten über `getPortfolio()` (`apps/web/src/lib/portfolio.ts`): Fakten der
+  gewählten Depots → `analyze()`, je Prozess zwischengespeichert bis zum nächsten Import.
+  Depotwahl im Cookie, Anzeigewährung je Depot in `broker_account.display_currency`
 - `apps/worker`: pg-boss-Worker; Befehle `migrate`, `run-once` (Container Apps Job), `serve`,
-  `recompute`; rechnet nach jedem vollständigen Import Lots, Schließungen, Kampagnen und den
+  `recompute`, `import-file <email> <datei.xml …>` (lokale Daten/E2E); rechnet nach jedem vollständigen Import Lots, Schließungen, Kampagnen und den
   Abgleich mit IBKR neu (`apps/worker/src/core/recompute.ts`, Tabellen in `schema/derived.ts`)
 - `packages/core`: reine Rechenlogik ohne Datenbank und Netzwerk: Geld, Wechselkurse,
   FIFO/Lots, Trade-Liste je Order, Kampagnen, Optionsstatistik, Kapitalbindung, TWR,
@@ -20,6 +23,8 @@ Projektplan: https://claude.ai/artifact/4Cy7Ku16rYD7qpYZ2V9WKq
   Token-Verschlüsselung, Anonymisierung; Job-Vertrag `flex-sync` zwischen Web und Worker
 - `fixtures/flex`: Flex-XML für Tests (synthetisch oder anonymisiert, nie echt)
 - `packages/db`: Drizzle-Schema, SQL-Migrationen in `packages/db/drizzle`
+- `packages/analysis`: lädt Faktentabellen als `CoreInput` (`loadCoreInput`, `analyzeAccounts`);
+  gemeinsam für Worker und Web-App
 - `infra`: Bicep für Azure, `bootstrap.sh` für die einmalige Einrichtung
 
 Workspace-Pakete werden nicht gebaut, sondern als TypeScript-Quellen importiert
@@ -33,7 +38,10 @@ Workspace-Pakete werden nicht gebaut, sondern als TypeScript-Quellen importiert
 - `pnpm dev` Web-App und Worker
 - `pnpm test` alle Tests (Datenbanktests brauchen `DATABASE_URL`)
 - `pnpm test:core` nur Rechenkern
-- `pnpm --filter @vtj/web test:e2e` Playwright (vorher `pnpm build`)
+- `pnpm --filter @vtj/web test:e2e` Playwright (vorher `pnpm build`); `SCREENSHOT_DIR=…`
+  legt Bildschirmfotos der Bereiche ab
+- `pnpm --filter @vtj/worker exec tsx src/index.ts import-file du@example.com fixtures/flex/synthetic/*.xml`
+  synthetische Daten für einen lokalen Nutzer laden
 - `pnpm lint` / `pnpm lint:fix` Biome
 - `pnpm typecheck`
 - `pnpm --filter @vtj/flex anonymize --out fixtures/flex/anonymized <datei.xml …>` echte
