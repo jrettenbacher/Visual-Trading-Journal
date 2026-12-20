@@ -73,6 +73,7 @@ test("Depot, Positionen, Trades und Bar mit importierten Daten", async ({ page }
       email,
       resolve(root, "fixtures/flex/synthetic/wheel-campaign.xml"),
       resolve(root, "fixtures/flex/synthetic/single-account.xml"),
+      resolve(root, "fixtures/flex/synthetic/missing-expiry.xml"),
     ],
     { cwd: root, env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: "inherit" },
   );
@@ -101,6 +102,10 @@ test("Depot, Positionen, Trades und Bar mit importierten Daten", async ({ page }
   const open = page.getByTestId("open-positions");
   await expect(open).toContainText("RUT");
   await expect(open).toContainText("Summe");
+  // Lücken-Depot: angenommene Verfälle und Abweichung der Aktie GHI zu IBKR
+  const diffs = page.getByTestId("ibkr-diffs");
+  await expect(diffs).toContainText("weicht vom letzten IBKR-Bericht");
+  await expect(diffs).toContainText("2 Optionen ohne Verfallsbuchung als verfallen angenommen");
 
   // Journal: Risikoklasse und Branche je Basiswert
   const rutRow = open.locator("tr", { hasText: "RUT" }).first();

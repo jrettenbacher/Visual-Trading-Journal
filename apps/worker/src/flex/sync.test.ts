@@ -218,6 +218,32 @@ describe.skipIf(!url)("Flex-Sync je Verbindung", () => {
     });
   });
 
+  it("fragt Zeiträume, die an einem Samstag enden, nur bis Freitag ab", async () => {
+    await inRollback(async (db) => {
+      // 2024-11-23 + 364 Tage = 2025-11-22, ein Samstag; heute 2025-11-23 → gestern Samstag.
+      const connection = await createConnection(db, { historyStart: "2024-11-23" });
+      const xml = readFixture("synthetic/single-account.xml");
+      const saturday = (d: string) =>
+        new Date(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}T00:00:00Z`).getUTCDay() === 6;
+      const asked: string[] = [];
+      // Wie beobachtet: IBKR meldet 1003, wenn td ein Samstag ist.
+      const ibkr = fakeIbkr((fd, td) => {
+        asked.push(`${fd}-${td}`);
+        return td && saturday(td)
+          ? { error: "1003" }
+          : xml.replace("20260102;081500", `${fd}${td}`.slice(0, 8));
+      });
+      const res = await runFlexSync(
+        { db, client: ibkr.client, tokenKey, today: () => "2025-11-23" },
+        { connectionId: connection.id, mode: "backfill", trigger: "test" },
+      );
+      expect(res.error).toBeUndefined();
+      expect(res.unavailable).toBeUndefined();
+      expect(res.imported).toEqual([{ from: "2024-11-23", to: "2025-11-22" }]);
+      expect([...new Set(asked)]).toEqual(["20241123-20251121"]);
+    });
+  });
+
   it("halbiert einen Block, wenn IBKR den Zeitraum als zu lang ablehnt", async () => {
     await inRollback(async (db) => {
       const connection = await createConnection(db, { historyStart: "2024-01-01" });

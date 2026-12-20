@@ -1,4 +1,4 @@
-import type { Decimal } from "@vtj/core";
+import { type Decimal, underlyingKey } from "@vtj/core";
 import { addDays } from "@vtj/flex";
 import Link from "next/link";
 import { FilterBar } from "@/components/filter-bar";
@@ -19,7 +19,7 @@ import {
   td,
   th,
 } from "@/components/ui";
-import { fmtDaysUntil, fmtRelativeDate, fmtTime } from "@/lib/format";
+import { fmtDate, fmtDaysUntil, fmtQuantity, fmtRelativeDate, fmtTime } from "@/lib/format";
 import { LIMITS } from "@/lib/journal";
 import { loadJournal } from "@/lib/journal-db";
 import {
@@ -88,6 +88,28 @@ export default async function OpenPositionsPage({
     });
   }
 
+  // Abgleich mit IBKR: Positionen, die der Rechenkern anders sieht als der
+  // letzte Positionsbericht, und angenommene Verfälle (Buchung fehlte).
+  const diffs = p.analysis.reconciliation.positions.filter((d) => p.ibkrIds.has(d.accountId));
+  const assumed = p.analysis.syntheticExpiries.filter((e) => p.ibkrIds.has(e.accountId));
+  const underlyingOf = new Map<string, string>();
+  for (const op of p.input.openPositions) {
+    underlyingOf.set(`${op.accountId}|${op.instrument.conid}`, underlyingKey(op.instrument));
+  }
+  for (const lot of p.analysis.fifo.openLots) {
+    underlyingOf.set(`${lot.accountId}|${lot.instrument.conid}`, underlyingKey(lot.instrument));
+  }
+  const diffsByCampaign = new Map<string, typeof diffs>();
+  for (const d of diffs) {
+    const k = `${d.accountId}|${underlyingOf.get(`${d.accountId}|${d.conid}`) ?? d.conid}`;
+    diffsByCampaign.set(k, [...(diffsByCampaign.get(k) ?? []), d]);
+  }
+  const ibkrAsOf = [...p.analysis.reconciliation.asOf.entries()]
+    .filter(([a]) => p.ibkrIds.has(a))
+    .map(([, d]) => d)
+    .sort()
+    .at(-1);
+
   const conv = (v: Decimal | null, from: string) =>
     v == null ? ZERO : (convertSafe(p, v, from, asOf) ?? ZERO);
   const sum = {
@@ -131,12 +153,26 @@ export default async function OpenPositionsPage({
     sum.short = sum.short.plus(conv(c.investedShort, c.currency));
     const ccyC = c.currency;
     const note = positionNoteOf(journal, c);
+    const rowDiffs = diffsByCampaign.get(`${c.accountId}|${c.underlyingKey}`) ?? [];
     return (
       <tr key={c.id} className={rowClass}>
         <td className={td}>
           <Link className="text-accent" href={`/trades?q=${encodeURIComponent(c.symbol)}`}>
             {c.symbol}
           </Link>
+          {rowDiffs.length ? (
+            <span
+              className="ml-1 text-amber-300"
+              title={`Weicht von IBKR ab: ${rowDiffs
+                .map(
+                  (d) =>
+                    `${d.symbol} berechnet ${fmtQuantity(d.computed)}, IBKR ${fmtQuantity(d.ibkr)}`,
+                )
+                .join("; ")}`}
+            >
+              ⚠
+            </span>
+          ) : null}
         </td>
         <td className={td}>
           <span className="inline-flex gap-1">
@@ -258,6 +294,56 @@ export default async function OpenPositionsPage({
           <ExportLink view="positionen" params={filters} />
         </div>
       </div>
+      {diffs.length || assumed.length ? (
+        <details
+          className="mb-3 rounded border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+          data-testid="ibkr-diffs"
+        >
+          <summary className="cursor-pointer">
+            {diffs.length
+              ? `${diffs.length} Position${diffs.length === 1 ? "" : "en"} weich${diffs.length === 1 ? "t" : "en"} vom letzten IBKR-Bericht${ibkrAsOf ? ` (${fmtDate(ibkrAsOf)})` : ""} ab`
+              : "Bestände stimmen mit IBKR überein"}
+            {assumed.length
+              ? `; ${assumed.length} Option${assumed.length === 1 ? "" : "en"} ohne Verfallsbuchung als verfallen angenommen`
+              : ""}
+          </summary>
+          <p className="mt-2 text-muted">
+            Ursache sind fast immer fehlende Buchungen in den importierten Flex-Daten (Lücke in der
+            Historie, Zuteilung oder Verfall nicht in der Query). Optionen, deren Verfallstag vorbei
+            ist und die IBKR nicht mehr führt, schließt der Rechenkern als verfallen.
+          </p>
+          {diffs.length ? (
+            <table className="mt-2">
+              <thead>
+                <tr>
+                  <th className="pr-4 text-left font-normal text-muted">Instrument</th>
+                  <th className="pr-4 text-right font-normal text-muted">berechnet</th>
+                  <th className="text-right font-normal text-muted">IBKR</th>
+                </tr>
+              </thead>
+              <tbody>
+                {diffs.map((d) => (
+                  <tr key={`${d.accountId}|${d.conid}`}>
+                    <td className="pr-4">{d.symbol}</td>
+                    <td className="pr-4 text-right">{fmtQuantity(d.computed)}</td>
+                    <td className="text-right">{fmtQuantity(d.ibkr)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+          {assumed.length ? (
+            <ul className="mt-2 list-disc pl-5">
+              {assumed.map((e) => (
+                <li key={e.key}>
+                  {e.instrument.symbol}: {fmtQuantity(e.quantity.neg())} Kontrakte, Verfall{" "}
+                  {fmtDate(e.tradeDate)}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </details>
+      ) : null}
       <div className="overflow-x-auto rounded border border-border bg-panel">
         <table className={tableClass} data-testid="open-positions">
           <thead>

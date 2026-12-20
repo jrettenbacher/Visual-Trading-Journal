@@ -10,6 +10,8 @@ Testdaten für Parser, Import und (ab M2) den Rechenkern.
     verfällt, Wheel (Zuteilung, Covered Call zurückgekauft, Call zugeteilt), Long Call
     ausgeübt, Index-Short-Put (RUT), Devisentausch, Ein- und Auszahlung, NAV-Reihe.
     Die Rechenkern-Tests dazu stehen in `packages/flex/src/core.fixture.test.ts`.
+  - `missing-expiry.xml`: Lücken in den IBKR-Daten: Optionen ohne Verfalls- bzw.
+    Zuteilungsbuchung, Aktie ohne Zuteilungsbuchung, kein Abschnitt Conversion Rates.
 - `anonymized/`: echte Flex-Dateien, die vorher mit dem Anonymisierungsskript bearbeitet
   wurden. Nur so dürfen echte Dateien ins Repo, denn das Repo ist öffentlich:
 

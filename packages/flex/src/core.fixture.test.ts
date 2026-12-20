@@ -215,3 +215,39 @@ describe("Fixture master-account (Unterkonten mit internem Übertrag)", () => {
     expect(s(rut?.bound)).toBe("618000");
   });
 });
+
+describe("Fixture missing-expiry (Lücken in den IBKR-Daten)", () => {
+  const input = load("synthetic/missing-expiry.xml");
+  const a = analyze(input);
+
+  it("schließt Optionen nach ihrem Verfallstag als verfallen und meldet das", () => {
+    expect(a.syntheticExpiries.map((e) => e.instrument.conid).sort()).toEqual(["940101", "950101"]);
+    expect(a.warnings.filter((w) => w.includes("als verfallen angenommen"))).toHaveLength(2);
+    const optionLots = a.fifo.openLots.filter((l) => l.instrument.putCall != null);
+    expect(optionLots.map((l) => l.instrument.conid)).toEqual(["940102"]);
+    const ep = a.orders.find((o) => o.instrument.conid === "940101" && o.action === "expired");
+    expect(s(ep?.realized)).toBe("197.9");
+  });
+
+  it("lässt den neuen Short Put offen und zeigt den Verfall richtig", () => {
+    const def = a.campaigns.filter((c) => c.symbol === "DEF");
+    expect(def.map((c) => c.status)).toEqual(["closed", "open"]);
+    expect(def[1]?.nextExpiry).toBe("2025-07-18");
+    expect(s(def[1]?.marketValue)).toBe("-100");
+  });
+
+  it("meldet die Aktie ohne Zuteilungsbuchung als Abweichung zu IBKR", () => {
+    const ghi = a.campaigns.find((c) => c.symbol === "GHI");
+    expect(ghi?.status).toBe("open");
+    expect(ghi?.legs.map((l) => l.instrument.conid)).toEqual(["950001"]);
+    expect(a.reconciliation.positions.map((p) => [p.symbol, s(p.computed), s(p.ibkr)])).toEqual([
+      ["GHI", "100", "0"],
+    ]);
+  });
+
+  it("leitet ohne Conversion Rates die Tageskurse aus fxRateToBase ab", () => {
+    const fx = new FxTable(input.fxRates);
+    expect(fx.rate("USD", "EUR", "2025-06-30").toString()).toBe("0.9");
+    expect(fx.rate("USD", "EUR", "2025-02-03").toString()).toBe("0.95");
+  });
+});

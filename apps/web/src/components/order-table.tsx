@@ -1,4 +1,4 @@
-import { Decimal, isOption, type OrderRow } from "@vtj/core";
+import { Decimal, isOption, isSyntheticExpiry, type OrderRow } from "@vtj/core";
 import { fmtExpiry, fmtNumber, fmtQuantity, fmtRelativeDate, fmtTime } from "@/lib/format";
 import { orderRefKey } from "@/lib/journal";
 import { EMPTY_TRADE, type Journal, noteKey } from "@/lib/journal-db";
@@ -25,6 +25,14 @@ function ActionCell({ o }: { o: OrderRow }) {
   return (
     <span className="inline-flex gap-1">
       <Pill className={a.cls}>{a.label}</Pill>
+      {o.executions.some(isSyntheticExpiry) ? (
+        <span
+          className="text-amber-300"
+          title="Die Verfalls- bzw. Zuteilungsbuchung fehlt in den IBKR-Daten; der Verfall wurde angenommen."
+        >
+          angenommen
+        </span>
+      ) : null}
       {linkedStock ? (
         <Pill className="bg-white/10 text-gray-200">
           {o.quantity.isNegative() ? "Sell" : "Buy"}

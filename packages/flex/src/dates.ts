@@ -105,3 +105,20 @@ export function planBlocks(from: IsoDate, to: IsoDate, blockDays = MAX_FLEX_DAYS
   }
   return blocks;
 }
+
+/** Wochentag nach UTC: 0 = Sonntag … 6 = Samstag. */
+export function weekday(date: IsoDate): number {
+  return toUtc(date).getUTCDay();
+}
+
+/**
+ * Zeitraum, der bei IBKR tatsächlich abgefragt wird. Endet er an einem
+ * Samstag, meldet der Flex Web Service 1003 („Statement is not available“),
+ * auch für lange zurückliegende Zeiträume; sonntags tritt das nicht auf.
+ * Samstags gibt es keine Buchungen, deshalb endet die Abfrage am Freitag.
+ * Null, wenn nach dem Kürzen nichts übrig bleibt.
+ */
+export function statementRange(range: DateRange): DateRange | null {
+  const to = weekday(range.to) === 6 ? addDays(range.to, -1) : range.to;
+  return range.from <= to ? { from: range.from, to } : null;
+}

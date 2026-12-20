@@ -11,6 +11,7 @@ import {
   parseFlexDate,
   planBlocks,
   STATEMENT_NOT_AVAILABLE,
+  statementRange,
   todayInBerlin,
 } from "@vtj/flex";
 import { and, eq, inArray, max, min } from "drizzle-orm";
@@ -28,6 +29,9 @@ import { finishRun, IngestError, ingestStatement } from "./ingest.ts";
  *           ersten fehlenden Block wieder an. Kennt die App die Depots noch
  *           nicht, holt sie zuerst einen kurzen Zeitraum, um Konten und
  *           Eröffnungsdatum zu erfahren (siehe DISCOVERY_DAYS).
+ *
+ * Endet ein Zeitraum an einem Samstag, fragt die App nur bis Freitag ab, weil
+ * IBKR sonst 1003 meldet (statementRange).
  *
  * Fehler 1003 (kein Bericht für den Zeitraum, z. B. vor Kontoeröffnung oder
  * vor der ersten Buchung) bricht den Backfill nicht ab: der Block wird einmal
@@ -125,13 +129,21 @@ export async function runFlexSync(deps: SyncDeps, job: FlexSyncJob): Promise<Syn
     log(
       `Flex ${connection.label}: ${mode} ${range ? `${range.from} bis ${range.to}` : "Zeitraum der Query"}`,
     );
+    // Endet der Zeitraum an einem Samstag, fragt die App bis Freitag ab
+    // (siehe statementRange); verbucht wird der ganze Zeitraum.
+    const query = range ? statementRange(range) : null;
+    if (range && !query) {
+      log(`Flex ${connection.label}: ${range.from} ist ein Samstag ohne Buchungen, übersprungen`);
+      result.skipped.push(range);
+      return;
+    }
     let fetched: Awaited<ReturnType<FlexClient["fetchStatement"]>>;
     try {
       fetched = await deps.client.fetchStatement({
         token,
         queryId,
         limiterKey: connection.id,
-        ...(range ? { range } : {}),
+        ...(query ? { range: query } : {}),
       });
     } catch (err) {
       if (range && err instanceof FlexError && !err.transient) {

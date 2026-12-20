@@ -1,6 +1,7 @@
 import { buildCampaigns, type Campaign } from "./campaigns.ts";
+import { missingExpirations } from "./expiry.ts";
 import { type FifoResult, runFifo } from "./fifo.ts";
-import type { CoreInput } from "./model.ts";
+import type { CoreInput, Execution } from "./model.ts";
 import { groupOrders, type OrderRow } from "./orders.ts";
 import { type Reconciliation, reconcile } from "./reconcile.ts";
 
@@ -9,12 +10,25 @@ export interface Analysis {
   orders: OrderRow[];
   campaigns: Campaign[];
   reconciliation: Reconciliation;
+  /** Vom Rechenkern ergänzte Verfallsbuchungen (fehlten in den IBKR-Daten). */
+  syntheticExpiries: Execution[];
   warnings: string[];
 }
 
 /** Rechnet FIFO, Trade-Liste, Kampagnen und den Abgleich mit IBKR in einem Durchgang. */
 export function analyze(input: CoreInput): Analysis {
-  const fifo = runFifo(input.executions, input.positionTransfers);
+  // Optionen, die laut FIFO nach ihrem Verfallstag noch offen wären, fehlt
+  // die Verfalls- bzw. Zuteilungsbuchung: als verfallen schließen.
+  const first = runFifo(input.executions, input.positionTransfers);
+  const expiries = missingExpirations({
+    openLots: first.openLots,
+    openPositions: input.openPositions,
+    navs: input.navs,
+  });
+  const executions = expiries.executions.length
+    ? [...input.executions, ...expiries.executions]
+    : input.executions;
+  const fifo = expiries.executions.length ? runFifo(executions, input.positionTransfers) : first;
   const latest = new Map<string, string>();
   for (const p of input.openPositions) {
     const cur = latest.get(p.accountId);
@@ -27,18 +41,19 @@ export function analyze(input: CoreInput): Analysis {
   );
   return {
     fifo,
-    orders: groupOrders(input.executions, fifo.effects),
+    orders: groupOrders(executions, fifo.effects),
     campaigns: buildCampaigns({
-      executions: input.executions,
+      executions,
       transfers: input.positionTransfers,
       fifo,
       marks,
     }),
     reconciliation: reconcile({
-      executions: input.executions,
+      executions,
       fifo,
       openPositions: input.openPositions,
     }),
-    warnings: [...input.warnings, ...fifo.warnings],
+    syntheticExpiries: expiries.executions,
+    warnings: [...input.warnings, ...expiries.warnings, ...fifo.warnings],
   };
 }
