@@ -30,6 +30,7 @@ pnpm build && pnpm --filter @vtj/web test:e2e
 ## Azure
 
 Hosting auf Azure Container Apps mit PostgreSQL Flexible Server, Key Vault und NAT Gateway
-in Germany West Central. Einrichtung und Ablauf: [docs/azure-setup.md](docs/azure-setup.md).
+in Germany West Central. Einrichtung und Ablauf: [docs/azure-setup.md](docs/azure-setup.md);
+Sicherungen, Alarme, Logs und Kosten: [docs/betrieb.md](docs/betrieb.md).
 
 Hinweise für die Arbeit mit Claude Code stehen in [CLAUDE.md](CLAUDE.md).

@@ -7,6 +7,7 @@ param environmentName = 'prod'
 param allowedSignupEmails = readEnvironmentVariable('ALLOWED_SIGNUP_EMAILS', '')
 param budgetContactEmail = readEnvironmentVariable('BUDGET_CONTACT_EMAIL', '')
 param monthlyBudget = 150
+param alertEmail = readEnvironmentVariable('ALERT_EMAIL', '')
 param deployApps = bool(readEnvironmentVariable('DEPLOY_APPS', 'false'))
 param imageTag = readEnvironmentVariable('IMAGE_TAG', 'latest')
 param postgresAdminPassword = readEnvironmentVariable('POSTGRES_ADMIN_PASSWORD', '')

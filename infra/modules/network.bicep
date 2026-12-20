@@ -35,6 +35,8 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
         properties: {
           addressPrefix: '10.40.0.0/24'
           natGateway: { id: nat.id }
+          // Zugang zum Storage Account der Sicherungen, der nur dieses Subnetz zulässt.
+          serviceEndpoints: [{ service: 'Microsoft.Storage', locations: [location] }]
           delegations: [
             { name: 'apps', properties: { serviceName: 'Microsoft.App/environments' } }
           ]

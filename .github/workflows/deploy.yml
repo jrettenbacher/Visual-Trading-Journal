@@ -31,6 +31,8 @@ jobs:
       IMAGE_TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
       ALLOWED_SIGNUP_EMAILS: ${{ vars.ALLOWED_SIGNUP_EMAILS }}
       BUDGET_CONTACT_EMAIL: ${{ vars.BUDGET_CONTACT_EMAIL }}
+      # Empfänger der Betriebsalarme; ohne eigene Variable dieselbe Adresse wie fürs Budget.
+      ALERT_EMAIL: ${{ vars.ALERT_EMAIL || vars.BUDGET_CONTACT_EMAIL }}
       POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
       BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
       TOKEN_ENCRYPTION_KEY: ${{ secrets.TOKEN_ENCRYPTION_KEY }}
@@ -75,23 +77,24 @@ jobs:
             --query properties.outputs -o json > outputs.json
           echo "web_url=$(jq -r .webUrl.value outputs.json)" >> "$GITHUB_OUTPUT"
           echo "migrate_job=$(jq -r .migrateJobName.value outputs.json)" >> "$GITHUB_OUTPUT"
+          echo "backup_job=$(jq -r .backupJobName.value outputs.json)" >> "$GITHUB_OUTPUT"
           echo "nat_ip=$(jq -r .natPublicIp.value outputs.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Datenbank vor den Migrationen sichern
+        # Weich: schlägt die Sicherung fehl (etwa beim ersten Mal, solange die
+        # Rechte auf dem Speicher noch nicht greifen), läuft das Deployment
+        # weiter; Azure hat zusätzlich die Wiederherstellung auf einen Zeitpunkt,
+        # und der Alarm "Keine Datenbanksicherung" meldet sich.
+        id: backup
+        continue-on-error: true
+        run: |
+          az extension add -n containerapp --upgrade -y >/dev/null
+          ./infra/run-job.sh "${{ steps.apps.outputs.backup_job }}" "$RG" 15
 
       - name: Datenbankmigrationen
         run: |
           az extension add -n containerapp --upgrade -y >/dev/null
-          job="${{ steps.apps.outputs.migrate_job }}"
-          exec=$(az containerapp job start -n "$job" -g "$RG" --query name -o tsv)
-          for i in $(seq 1 60); do
-            status=$(az containerapp job execution show -n "$job" -g "$RG" --job-execution-name "$exec" --query properties.status -o tsv)
-            echo "Migration: $status"
-            case "$status" in
-              Succeeded) exit 0 ;;
-              Failed|Stopped|Degraded) exit 1 ;;
-            esac
-            sleep 10
-          done
-          exit 1
+          ./infra/run-job.sh "${{ steps.apps.outputs.migrate_job }}" "$RG" 10
 
       - name: Erreichbarkeit prüfen
         run: |
@@ -102,8 +105,22 @@ jobs:
               echo "### Ausgerollt" >> "$GITHUB_STEP_SUMMARY"
               echo "- Web-App: $url" >> "$GITHUB_STEP_SUMMARY"
               echo "- Feste ausgehende IP für die Flex-Tokens: ${{ steps.apps.outputs.nat_ip }}" >> "$GITHUB_STEP_SUMMARY"
+              echo "- Sicherung vor den Migrationen: ${{ steps.backup.outcome }}" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 10
           done
           exit 1
+
+      - name: Alte Images in der Registry aufräumen
+        # Hält je Image die neuesten 5 Stände; Basic-Registry hat 10 GB inklusive.
+        continue-on-error: true
+        run: |
+          acr="${{ steps.base.outputs.acr }}"
+          for repo in vtj-web vtj-worker; do
+            for digest in $(az acr manifest list-metadata --registry "$acr" --name "$repo" \
+              --orderby time_desc --query "[5:].digest" -o tsv); do
+              az acr repository delete --name "$acr" --image "$repo@$digest" --yes >/dev/null
+              echo "$repo@$digest gelöscht"
+            done
+          done

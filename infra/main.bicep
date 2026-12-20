@@ -24,8 +24,27 @@ param budgetContactEmail string = ''
 @description('Monatsbudget in der Abrechnungswährung des Abonnements.')
 param monthlyBudget int = 150
 
-@description('Erster Tag des Monats, ab dem das Budget gilt (yyyy-MM-01).')
-param budgetStartDate string = utcNow('yyyy-MM-01')
+@description('Erster Tag des Monats, ab dem das Budget gilt (yyyy-MM-01). Fest, weil Azure das Startdatum eines bestehenden Budgets nicht verschieben lässt.')
+param budgetStartDate string = '2026-12-01'
+
+@description('Höhe der Partner-Gutschrift in der Abrechnungswährung. 0 = kein Gutschrift-Budget anlegen.')
+param creditAmount int = 2400
+
+@description('Zeitraum der Gutschrift (Beginn yyyy-MM-01, Ende).')
+param creditStartDate string = '2026-12-01'
+param creditEndDate string = '2027-11-30'
+
+@description('Empfänger der Betriebsalarme. Leer = keine Alarme anlegen.')
+param alertEmail string = ''
+
+@description('Obergrenze für Log Analytics in GB pro Tag (Kostenbremse).')
+param logDailyCapGb string = '0.5'
+
+@description('Öffentliche IP-Adressen, die zusätzlich auf den Speicher der Sicherungen zugreifen dürfen (z. B. zum Herunterladen).')
+param backupAllowedIps array = []
+
+@description('Tage, die Datenbanksicherungen aufbewahrt werden.')
+param backupRetentionDays int = 35
 
 @secure()
 @description('Passwort des Postgres-Administrators (nur Hex-Zeichen, damit es URL-sicher ist).')
@@ -52,6 +71,8 @@ resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   properties: {
     sku: { name: 'PerGB2018' }
     retentionInDays: 30
+    // Kostenbremse: darüber nimmt der Workspace bis Mitternacht (UTC) nichts mehr an.
+    workspaceCapping: { dailyQuotaGb: json(logDailyCapGb) }
   }
 }
 
@@ -100,6 +121,19 @@ module postgres 'modules/postgres.bicep' = {
     adminPassword: postgresAdminPassword
     subnetId: network.outputs.dbSubnetId
     privateDnsZoneId: network.outputs.postgresDnsZoneId
+  }
+}
+
+// ---------- Sicherungen (pg_dump) ----------
+module backupStorage 'modules/backup-storage.bicep' = {
+  name: 'backup-storage'
+  params: {
+    location: location
+    name: take(replace('${prefix}bak${suffix}', '-', ''), 24)
+    identityPrincipalId: identity.properties.principalId
+    appsSubnetId: network.outputs.appsSubnetId
+    allowedIps: backupAllowedIps
+    retentionDays: backupRetentionDays
   }
 }
 
@@ -180,6 +214,21 @@ module apps 'modules/apps.bicep' = if (deployApps) {
     keyVaultUri: vault.properties.vaultUri
     imageTag: imageTag
     allowedSignupEmails: allowedSignupEmails
+    identityClientId: identity.properties.clientId
+    backupStorageAccount: backupStorage.outputs.accountName
+    backupContainer: backupStorage.outputs.containerName
+  }
+}
+
+// ---------- Alarme ----------
+module monitoring 'modules/monitoring.bicep' = if (!empty(alertEmail)) {
+  name: 'monitoring'
+  params: {
+    location: location
+    prefix: prefix
+    workspaceId: logs.id
+    alertEmail: alertEmail
+    webAppId: deployApps ? apps!.outputs.webId : ''
   }
 }
 
@@ -192,10 +241,68 @@ resource budget 'Microsoft.Consumption/budgets@2023-11-01' = if (!empty(budgetCo
     timeGrain: 'Monthly'
     timePeriod: { startDate: budgetStartDate }
     notifications: {
+      actual50: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 50
+        contactEmails: [budgetContactEmail]
+        thresholdType: 'Actual'
+      }
       actual80: {
         enabled: true
         operator: 'GreaterThanOrEqualTo'
         threshold: 80
+        contactEmails: [budgetContactEmail]
+        thresholdType: 'Actual'
+      }
+      actual100: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 100
+        contactEmails: [budgetContactEmail]
+        thresholdType: 'Actual'
+      }
+      forecast100: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 100
+        contactEmails: [budgetContactEmail]
+        thresholdType: 'Forecasted'
+      }
+    }
+  }
+}
+
+// Verbrauch der Partner-Gutschrift über ihre ganze Laufzeit. Die Prognose
+// warnt, wenn die Gutschrift vor dem Ende aufgebraucht wäre; die Warnung bei
+// 90 % ist zugleich die Erinnerung, über den Betrieb nach der Gutschrift zu
+// entscheiden.
+resource creditBudget 'Microsoft.Consumption/budgets@2023-11-01' = if (!empty(budgetContactEmail) && creditAmount > 0) {
+  name: '${prefix}-gutschrift'
+  properties: {
+    category: 'Cost'
+    amount: creditAmount
+    timeGrain: 'Annually'
+    timePeriod: { startDate: creditStartDate, endDate: creditEndDate }
+    notifications: {
+      actual50: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 50
+        contactEmails: [budgetContactEmail]
+        thresholdType: 'Actual'
+      }
+      actual75: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 75
+        contactEmails: [budgetContactEmail]
+        thresholdType: 'Actual'
+      }
+      actual90: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 90
         contactEmails: [budgetContactEmail]
         thresholdType: 'Actual'
       }
@@ -217,3 +324,6 @@ output webUrl string = deployApps ? apps!.outputs.webUrl : ''
 output workerJobName string = deployApps ? apps!.outputs.workerJobName : ''
 output migrateJobName string = deployApps ? apps!.outputs.migrateJobName : ''
 output keyVaultName string = vault.name
+output backupStorageAccount string = backupStorage.outputs.accountName
+output backupJobName string = deployApps ? apps!.outputs.backupJobName : ''
+output restoreTestJobName string = deployApps ? apps!.outputs.restoreTestJobName : ''

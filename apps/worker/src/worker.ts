@@ -11,6 +11,7 @@ import { PgBoss } from "pg-boss";
 import { PgRateLimiter } from "./flex/pg-rate-limiter.ts";
 import { runFlexSync } from "./flex/sync.ts";
 import { type HeartbeatData, handleHeartbeat, QUEUES } from "./jobs.ts";
+import { emitOps, errorMessage, OPS_EVENTS } from "./ops/events.ts";
 
 export interface Worker {
   boss: PgBoss;
@@ -46,10 +47,32 @@ export async function startWorker(
   // Mehrere Verbindungen parallel; je Verbindung sorgt die Queue-Policy für höchstens einen Job.
   await boss.work<FlexSyncJob>(QUEUES.flexSync, { localConcurrency: 3 }, async ([job]) => {
     if (!job) return;
-    const result = await runFlexSync(
-      { db, client, tokenKey: tokenKeyFromEnv(), deadline: options.deadline },
-      job.data,
-    );
+    const base = { connectionId: job.data.connectionId, mode: job.data.mode };
+    let result: Awaited<ReturnType<typeof runFlexSync>>;
+    try {
+      result = await runFlexSync(
+        { db, client, tokenKey: tokenKeyFromEnv(), deadline: options.deadline },
+        job.data,
+      );
+    } catch (err) {
+      // Vorübergehender Fehler; pg-boss wiederholt. Bleibt es dabei, meldet
+      // der Worker die Verbindung nach 36 Stunden als überfällig.
+      emitOps(OPS_EVENTS.flexSyncRetry, { ...base, message: errorMessage(err) }, "warning");
+      throw err;
+    }
+    if (result.error) {
+      emitOps(
+        OPS_EVENTS.flexSyncFailed,
+        { ...base, code: result.error.code, message: result.error.message },
+        "error",
+      );
+    } else if (!result.paused) {
+      emitOps(OPS_EVENTS.flexSyncSucceeded, {
+        ...base,
+        imported: result.imported.length,
+        recomputeError: result.recomputeError ?? null,
+      });
+    }
     await db.insert(schema.auditLog).values({
       action: "flex.sync",
       detail: {

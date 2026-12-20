@@ -22,7 +22,8 @@ TENANT_ID=$(az account show --query tenantId -o tsv)
 
 echo "Ressourcen-Provider registrieren ..."
 for ns in Microsoft.App Microsoft.ContainerRegistry Microsoft.DBforPostgreSQL Microsoft.KeyVault \
-  Microsoft.Network Microsoft.OperationalInsights Microsoft.ManagedIdentity Microsoft.Consumption; do
+  Microsoft.Network Microsoft.OperationalInsights Microsoft.ManagedIdentity Microsoft.Consumption \
+  Microsoft.Storage Microsoft.Insights Microsoft.AlertsManagement; do
   az provider register --namespace "$ns" >/dev/null
 done
 
@@ -71,6 +72,7 @@ gh variable set AZURE_SUBSCRIPTION_ID -R "$REPO" -b "$SUBSCRIPTION_ID"
 gh variable set AZURE_RESOURCE_GROUP -R "$REPO" -b "$RG"
 gh variable set ALLOWED_SIGNUP_EMAILS -R "$REPO" -b "$EMAIL"
 gh variable set BUDGET_CONTACT_EMAIL -R "$REPO" -b "$EMAIL"
+gh variable set ALERT_EMAIL -R "$REPO" -b "$EMAIL"
 
 existing=$(gh secret list -R "$REPO" --json name -q '.[].name')
 for name in POSTGRES_ADMIN_PASSWORD BETTER_AUTH_SECRET TOKEN_ENCRYPTION_KEY; do
