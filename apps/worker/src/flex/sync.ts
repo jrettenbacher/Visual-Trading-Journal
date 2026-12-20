@@ -14,6 +14,7 @@ import {
   todayInBerlin,
 } from "@vtj/flex";
 import { and, eq, inArray, max, min } from "drizzle-orm";
+import { type RecomputeResult, recomputeConnection } from "../core/recompute.ts";
 import { finishRun, IngestError, ingestStatement } from "./ingest.ts";
 
 /**
@@ -58,6 +59,9 @@ export interface SyncResult {
   /** Backfill wegen der Zeitgrenze angehalten; der Job soll erneut eingeplant werden. */
   paused?: boolean;
   error?: { code: string | null; message: string };
+  /** Ergebnis der Neuberechnung (Lots, Kampagnen, Abgleich) nach dem Import. */
+  recompute?: RecomputeResult;
+  recomputeError?: string;
 }
 
 const OVERLAP_DAYS = 5;
@@ -190,6 +194,19 @@ export async function runFlexSync(deps: SyncDeps, job: FlexSyncJob): Promise<Syn
       lastSyncAt: new Date(),
     })
     .where(eq(schema.flexConnection.id, connection.id));
+
+  // Abgeleitete Tabellen neu rechnen, erst wenn die Historie vollständig ist.
+  // Ein Fehler hier lässt den Import bestehen; der nächste Lauf rechnet erneut.
+  try {
+    result.recompute = await recomputeConnection(deps.db, connection.id);
+    const diffs = result.recompute.accounts.filter((a) => !a.ok).map((a) => a.ibkrAccountId);
+    log(
+      `Flex ${connection.label}: neu berechnet${diffs.length ? `, Abweichungen zu IBKR in ${diffs.join(", ")}` : ""}`,
+    );
+  } catch (err) {
+    result.recomputeError = (err as Error).message;
+    log(`Flex ${connection.label}: Neuberechnung fehlgeschlagen: ${result.recomputeError}`);
+  }
   return result;
 }
 

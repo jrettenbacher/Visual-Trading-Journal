@@ -1,3 +1,4 @@
 export * from "./auth.ts";
+export * from "./derived.ts";
 export * from "./domain.ts";
 export * from "./flex.ts";

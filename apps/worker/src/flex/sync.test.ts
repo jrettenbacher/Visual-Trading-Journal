@@ -76,6 +76,11 @@ describe.skipIf(!url)("Flex-Sync je Verbindung", () => {
       ]);
       expect(first.imported.at(-1)?.to).toBe("2026-01-01");
       expect(first.imported).toHaveLength(1 + 7);
+      // Nach dem vollständigen Backfill rechnet der Worker Lots und Kampagnen neu.
+      expect(first.recomputeError).toBeUndefined();
+      expect(first.recompute?.accounts).toEqual([
+        { ibkrAccountId: "U9000001", ok: true, openLots: 2, campaigns: 1 },
+      ]);
 
       const [conn] = await db
         .select()
@@ -125,6 +130,7 @@ describe.skipIf(!url)("Flex-Sync je Verbindung", () => {
       );
       expect(paused.paused).toBe(true);
       expect(paused.imported).toHaveLength(0);
+      expect(paused.recompute).toBeUndefined();
       const done = await runFlexSync(
         { db, client: ibkr.client, tokenKey, today },
         {
