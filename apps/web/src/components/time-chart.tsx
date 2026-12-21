@@ -112,7 +112,7 @@ export function TimeChart({
               x2={width - PAD.right}
               y1={y(t)}
               y2={y(t)}
-              stroke={t === 0 ? IX.lineStrong : IX.line}
+              style={{ stroke: t === 0 ? IX.lineStrong : IX.line }}
               strokeDasharray={t === 0 ? undefined : "2 3"}
             />
             <text x={PAD.left - 6} y={y(t) + 3} textAnchor="end" className="fill-muted text-[10px]">
@@ -135,7 +135,13 @@ export function TimeChart({
         )}
         {kind === "line" ? (
           <>
-            <path d={line} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
+            <path
+              d={line}
+              fill="none"
+              style={{ stroke: color }}
+              strokeWidth={2}
+              strokeLinejoin="round"
+            />
             {points.map((p, i) =>
               p.note ? (
                 <circle
@@ -143,8 +149,7 @@ export function TimeChart({
                   cx={x(i)}
                   cy={y(p.value)}
                   r={4}
-                  fill={IX.info}
-                  stroke={IX.surface}
+                  style={{ fill: IX.info, stroke: IX.surface }}
                   strokeWidth={2}
                 />
               ) : null,
@@ -163,7 +168,7 @@ export function TimeChart({
                 width={bw}
                 height={Math.max(1, bottom - top)}
                 rx={Math.min(3, bw / 3)}
-                fill={p.value < 0 ? IX.negative : color}
+                style={{ fill: p.value < 0 ? IX.negative : color }}
                 opacity={hover == null || hover === i ? 1 : 0.6}
               />
             );
@@ -175,7 +180,7 @@ export function TimeChart({
             x2={x(hover)}
             y1={PAD.top}
             y2={PAD.top + plotH}
-            stroke={IX.muted}
+            style={{ stroke: IX.muted }}
             strokeDasharray="3 3"
           />
         ) : null}

@@ -1,5 +1,7 @@
 import { KpiStrip } from "@/components/kpi-strip";
+import { ThemeToggle } from "@/components/theme-toggle";
 import type { Portfolio, Selection } from "@/lib/portfolio";
+import type { Theme } from "@/lib/theme-cookie";
 import { SignOutButton } from "./sign-out-button";
 import { ViewSwitcher } from "./view-switcher";
 
@@ -17,8 +19,10 @@ export function TopBar({
   userName,
   selection,
   portfolio,
+  theme,
 }: {
   userName: string;
+  theme: Theme;
   selection: Selection;
   portfolio: Portfolio | null;
 }) {
@@ -39,10 +43,11 @@ export function TopBar({
           Keine Kurse nach {selection.currency}, Anzeige in {portfolio.currency}
         </span>
       ) : null}
-      <div className="ml-auto flex items-center gap-3">
+      <div className="ml-auto flex items-center gap-3 print:hidden">
         <span>
           Hi, <span data-testid="user-name">{userName}</span>
         </span>
+        <ThemeToggle initial={theme} />
         <SignOutButton />
       </div>
     </header>

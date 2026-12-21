@@ -224,7 +224,7 @@ export function SearchForm({
   hidden?: Record<string, string | undefined>;
 }) {
   return (
-    <search>
+    <search className="print:hidden">
       <form method="get" className="flex items-center gap-2">
         {Object.entries(hidden).map(([k, v]) =>
           v ? <input key={k} type="hidden" name={k} value={v} /> : null,
@@ -259,7 +259,7 @@ export function ExportLink({
       download
       aria-label="Als CSV exportieren"
       title="Als CSV exportieren (Excel)"
-      className="rounded border border-border-strong bg-bg px-2 py-1 text-sm leading-none text-muted hover:border-gold hover:text-ink"
+      className="rounded border border-border-strong bg-bg px-2 py-1 text-sm leading-none print:hidden text-muted hover:border-gold hover:text-ink"
       data-testid="export-csv"
     >
       ⤓
