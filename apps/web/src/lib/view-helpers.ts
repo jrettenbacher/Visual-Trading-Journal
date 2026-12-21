@@ -112,3 +112,9 @@ export function markOf(p: Pick<Portfolio, "input">, c: Pick<Campaign, "accountId
 export function positionHref(underlyingKey: string): string {
   return `/positionen/${encodeURIComponent(underlyingKey)}`;
 }
+
+/** Lot-Methode der Ansicht für Spaltenköpfe: "FIFO", "LOFO" oder gemischt "FIFO/LOFO". */
+export function lotMethodLabel(p: { selection: { accounts: { lotMethod: string }[] } }): string {
+  const methods = new Set(p.selection.accounts.map((a) => a.lotMethod.toUpperCase()));
+  return methods.size === 1 ? ([...methods][0] ?? "FIFO") : "FIFO/LOFO";
+}

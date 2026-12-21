@@ -27,6 +27,8 @@ import { user } from "./auth.ts";
 export const flexConnectionKind = pgEnum("flex_connection_kind", ["single", "master"]);
 export const brokerAccountKind = pgEnum("broker_account_kind", ["single", "master", "sub"]);
 export const displayCurrency = pgEnum("display_currency", ["EUR", "USD"]);
+/** Lot-Auswahl beim Schließen: FIFO (steuerlich, wie IBKR) oder LOFO (Lowest-In, First-Out). */
+export const lotMethod = pgEnum("lot_method", ["fifo", "lofo"]);
 export const flexConnectionStatus = pgEnum("flex_connection_status", ["new", "ok", "error"]);
 
 const timestamps = {
@@ -96,6 +98,8 @@ export const brokerAccount = pgTable(
     baseCurrency: text("base_currency").notNull(),
     /** Anzeigewährung in der App, je Depot zwischen EUR und USD umschaltbar. */
     displayCurrency: displayCurrency("display_currency").notNull().default("EUR"),
+    /** Lot-Methode für Realisiert, Einstand und Kampagnen; der Abgleich mit IBKR bleibt FIFO. */
+    lotMethod: lotMethod("lot_method").notNull().default("fifo"),
     /** Eröffnungsdatum, Startpunkt für den Backfill der Historie. */
     openedOn: date("opened_on"),
     ...timestamps,

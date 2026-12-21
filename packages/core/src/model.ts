@@ -151,7 +151,20 @@ export interface OpenPositionInput {
 export interface AccountInput {
   accountId: string;
   baseCurrency: CurrencyCode;
+  /** Lot-Auswahl beim Schließen; Standard FIFO. */
+  lotMethod?: LotMethod;
 }
+
+/**
+ * Welches Lot beim Schließen zuerst abgebaut wird:
+ * - "fifo": First-In, First-Out (steuerliche Sicht, wie IBKR)
+ * - "lofo": Lowest-In, First-Out: das Lot mit dem niedrigsten Einstand je
+ *   Stück zuerst (bei Short-Lots die niedrigste Prämie je Stück); für Trader,
+ *   die mit Durchschnittspreisen arbeiten.
+ */
+export type LotMethod = "fifo" | "lofo";
+
+export const LOT_METHODS: readonly LotMethod[] = ["fifo", "lofo"];
 
 export interface CoreInput {
   accounts: AccountInput[];

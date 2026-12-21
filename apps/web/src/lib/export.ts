@@ -26,7 +26,7 @@ import {
   type SortColumns,
   type SortState,
 } from "./sorting";
-import { legTotals, ZERO } from "./view-helpers";
+import { legTotals, lotMethodLabel, ZERO } from "./view-helpers";
 
 /**
  * CSV-Export der Bereiche mit denselben Filtern wie die Seite. Beträge
@@ -82,7 +82,7 @@ export function buildExport(
       "Gebühren",
       "Cashflow pro Aktie",
       "Rendite Teilkapital",
-      "Realisiert (FIFO)",
+      `Realisiert (${lotMethodLabel(p)})`,
       "Währung",
       "Stimmung",
       "Kommentar",
@@ -189,7 +189,7 @@ export function buildExport(
       "Σ Cashflow",
       "Cashflow Optionen",
       "Cashflow Aktien",
-      "Realisiert (FIFO)",
+      `Realisiert (${lotMethodLabel(p)})`,
       "Währung",
       "Risikoklasse",
       "Branche",

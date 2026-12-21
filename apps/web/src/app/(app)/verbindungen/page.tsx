@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/session";
 import {
   DeleteConnectionForm,
   EditConnectionForm,
+  LotMethodSelect,
   NewConnectionForm,
   ReplaceTokenForm,
   SyncButtons,
@@ -36,6 +37,9 @@ function runRows(
     known: Number(rows.known ?? 0),
   };
 }
+
+const LOT_METHOD_HINT =
+  "Welche Kaufpakete beim Verkauf zuerst abgehen. FIFO (First-In, First-Out) bildet die steuerliche Sicht ab und entspricht IBKR. LOFO (Lowest-In, First-Out) verkauft die günstigsten Pakete zuerst, bei Short-Optionen die mit der niedrigsten Prämie; passend für Trader, die mit Durchschnittspreisen arbeiten. Wirkt auf Realisiert, Einstand und investiertes Kapital; der Abgleich mit IBKR bleibt FIFO.";
 
 const STATUS: Record<string, { label: string; className: string }> = {
   new: { label: "Neu", className: "bg-border text-ink" },
@@ -165,6 +169,9 @@ export default async function ConnectionsPage() {
                       <th className="py-1 font-normal">Art</th>
                       <th className="py-1 font-normal">Basiswährung</th>
                       <th className="py-1 font-normal">Eröffnet</th>
+                      <th className="py-1 font-normal" title={LOT_METHOD_HINT}>
+                        Lot-Methode
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -175,6 +182,13 @@ export default async function ConnectionsPage() {
                         <td className="py-1">{KIND[a.kind]}</td>
                         <td className="py-1">{a.baseCurrency}</td>
                         <td className="py-1">{formatIsoDate(a.openedOn)}</td>
+                        <td className="py-1">
+                          <LotMethodSelect
+                            accountId={a.id}
+                            accountName={a.name}
+                            value={a.lotMethod}
+                          />
+                        </td>
                       </tr>
                     ))}
                   </tbody>

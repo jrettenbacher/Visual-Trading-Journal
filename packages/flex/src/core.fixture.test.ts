@@ -361,3 +361,45 @@ describe("Fixture stock-split (Aktiensplits)", () => {
     expect(s(mno[0]?.stock.avgCost)).toBe("40.01");
   });
 });
+
+describe("Fixture lot-methods (FIFO und LOFO je Depot)", () => {
+  const input = load("synthetic/lot-methods.xml");
+  const fifo = analyze(input);
+  const lofo = analyze({
+    ...input,
+    accounts: input.accounts.map((a) => ({ ...a, lotMethod: "lofo" as const })),
+  });
+  const realizedOf = (a: typeof fifo, conid: string) =>
+    a.fifo.closings
+      .filter((c) => c.instrument.conid === conid)
+      .reduce((sum, c) => sum.plus(c.realized), new Decimal(0));
+  const openOf = (a: typeof fifo, conid: string) =>
+    a.fifo.openLots.filter((l) => l.instrument.conid === conid);
+
+  it("FIFO schließt die ältesten Lots und stimmt mit IBKR überein", () => {
+    expect(fifo.reconciliation.ok).toBe(true);
+    // 5.999 − 5.001 (Lot zu 50 $)
+    expect(s(realizedOf(fifo, "980001"))).toBe("998");
+    expect(s(openOf(fifo, "980001")[0]?.cost)).toBe("4001");
+    // Put zu 3 $ zurückgekauft: 299 − 101
+    expect(s(realizedOf(fifo, "980101"))).toBe("198");
+    expect(s(openOf(fifo, "980101")[0]?.cost)).toBe("-199");
+  });
+
+  it("LOFO schließt die Lots mit dem niedrigsten Einstand je Stück", () => {
+    // 5.999 − 4.001 (Lot zu 40 $); offen bleibt das Lot zu 50 $
+    expect(s(realizedOf(lofo, "980001"))).toBe("1998");
+    expect(s(openOf(lofo, "980001")[0]?.cost)).toBe("5001");
+    expect(s(openOf(lofo, "980001")[0]?.quantity)).toBe("100");
+    // Short-Puts: niedrigste Prämie zuerst (2 $): 199 − 101
+    expect(s(realizedOf(lofo, "980101"))).toBe("98");
+    expect(s(openOf(lofo, "980101")[0]?.cost)).toBe("-299");
+    const camp = lofo.campaigns.find((c) => c.symbol === "LOT");
+    expect(s(camp?.stock.avgCost)).toBe("50.01");
+  });
+
+  it("der Abgleich mit IBKR bleibt auch bei LOFO bei FIFO", () => {
+    expect(lofo.reconciliation.ok).toBe(true);
+    expect(lofo.reconciliation.realized).toEqual([]);
+  });
+});

@@ -152,6 +152,11 @@ export async function loadCoreInput(db: Executor, accountIds: string[]): Promise
   };
   const ibkrOf = new Map(accounts.map((a) => [a.id, a.ibkrAccountId]));
   const input = toCoreInput(report);
+  const methodOf = new Map(accounts.map((a) => [a.ibkrAccountId, a.lotMethod]));
+  input.accounts = input.accounts.map((a) => ({
+    ...a,
+    lotMethod: methodOf.get(a.accountId) ?? "fifo",
+  }));
   input.campaignStarts = starts.flatMap((st) => {
     const accountId = ibkrOf.get(st.accountId);
     return accountId ? [{ accountId, executionKey: st.ibkrKey }] : [];

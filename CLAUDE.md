@@ -89,7 +89,10 @@ Workspace-Pakete werden nicht gebaut, sondern als TypeScript-Quellen importiert
 - Stimmung: 1–10 je Trade bzw. Bar-Buchung, jede Stufe mit eigenem Smiley, Standard "k.A.".
 - Risikoklasse und Branche: je Basiswert (conid), depotübergreifend; Freitext mit Vorschlägen.
 - Kampagne: alle Trades eines Basiswerts von der Eröffnung bis Aktien und Optionen auf null stehen.
-- Lot: offene oder geschlossene FIFO-Position mit Einstand.
+- Lot: offene oder geschlossene Position mit Einstand. Lot-Methode je Depot
+  (`broker_account.lot_method`): FIFO (Standard, steuerlich) oder LOFO (Lowest-In, First-Out,
+  niedrigster Einstand je Stück zuerst). `analysis.fifo` folgt der Methode; der Abgleich mit
+  IBKR rechnet immer FIFO.
 - Zuteilung: Short-Option wird ausgeübt, Aktien-Lot zum Strike entsteht.
 - Cashflow pro Aktie = Netto-Prämie nach Gebühren / (Kontrakte × Multiplikator).
 - Rendite Teilkapital = Cashflow pro Aktie / Strike.
