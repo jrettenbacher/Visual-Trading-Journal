@@ -103,7 +103,7 @@ export function Donut({ slices, empty = "Keine Daten" }: { slices: Slice[]; empt
             <span className="text-muted">
               {((s.value / total) * 100).toFixed(1).replace(".", ",")} %
             </span>
-            <span>{s.display}</span>
+            <span className="amount">{s.display}</span>
           </li>
         ))}
       </ul>

@@ -159,7 +159,7 @@ export function SelectedSum({
       return <>{n > 0 ? `Ø ${fmtNumber(sum.div(n), 1)}` : "k.A."}</>;
     case "money":
       return (
-        <span className={`whitespace-nowrap ${sum.isNegative() ? "text-loss" : ""}`}>
+        <span className={`amount whitespace-nowrap ${sum.isNegative() ? "text-loss" : ""}`}>
           {fmtMoney(sum, format.currency, format.digits ?? 2)}
           {format.converted ? (
             <span className="ml-0.5 text-[0.7em] text-muted" title="umgerechnet in Anzeigewährung">

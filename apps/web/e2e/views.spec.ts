@@ -104,6 +104,7 @@ test("Depot, Positionen, Trades und Bar mit importierten Daten", async ({ page }
   const open = page.getByTestId("open-positions");
   await expect(open).toContainText("RUT");
   await expect(open).toContainText("Summe");
+  await expect(page.getByTestId("recently-closed")).toBeVisible();
   // Lücken-Depot: angenommene Verfälle und Abweichung der Aktie GHI zu IBKR
   const diffs = page.getByTestId("ibkr-diffs");
   await expect(diffs).toContainText("weicht vom letzten IBKR-Bericht");
@@ -243,8 +244,41 @@ test("Depot, Positionen, Trades und Bar mit importierten Daten", async ({ page }
   await expect(page.getByTestId("cash-table")).toBeVisible();
   await shot(page, "bar");
 
-  // Helles Thema: Umschalter in der Kopfzeile, bleibt nach dem Neuladen
-  await page.getByRole("button", { name: "Helles Thema" }).click();
+  // Import-Statistik je Lauf unter Verbindungen
+  await page.goto("/verbindungen");
+  await page.getByText("Letzte Abrufe").first().click();
+  const runs = page.getByTestId("import-runs").first();
+  await expect(runs).toContainText("importiert");
+  await expect(runs.locator("th", { hasText: "aktualisiert" })).toBeVisible();
+  await shot(page, "verbindungen-abrufe");
+
+  // Menü Ansicht: Beträge verstecken, bleibt nach dem Neuladen
+  await page.goto("/");
+  const menu = page.getByTestId("view-menu");
+  await menu.getByText("Ansicht").click();
+  await menu.getByLabel("Beträge verstecken").check();
+  await expect(page.locator("html")).toHaveAttribute("data-hide-amounts", "");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-hide-amounts", "");
+  await expect(page.locator(".amount").first()).toBeHidden();
+  await shot(page, "betraege-versteckt");
+  await page.goto("/positionen");
+  await shot(page, "betraege-versteckt-positionen");
+  await page.goto("/");
+  await page.getByTestId("view-menu").getByText("Ansicht").click();
+  await page.getByTestId("view-menu").getByLabel("Beträge verstecken").uncheck();
+  await expect(page.locator("html")).not.toHaveAttribute("data-hide-amounts", "");
+
+  // Thema Automatisch folgt dem Betriebssystem
+  await page.getByTestId("view-menu").getByLabel("Automatisch").check();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "auto");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(247, 247, 248)");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("body")).not.toHaveCSS("background-color", "rgb(247, 247, 248)");
+
+  // Helles Thema: bleibt nach dem Neuladen
+  await page.getByTestId("view-menu").getByLabel("Hell", { exact: true }).check();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
@@ -258,6 +292,7 @@ test("Depot, Positionen, Trades und Bar mit importierten Daten", async ({ page }
   await page.goto("/rendite");
   await shot(page, "druck-rendite");
   await page.emulateMedia({ media: "screen" });
-  await page.getByRole("button", { name: "Dunkles Thema" }).click();
+  await page.getByTestId("view-menu").getByText("Ansicht").click();
+  await page.getByTestId("view-menu").getByLabel("Dunkel").check();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });

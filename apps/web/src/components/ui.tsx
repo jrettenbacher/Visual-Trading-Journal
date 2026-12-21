@@ -25,7 +25,7 @@ export function Amount({
   if (value == null || (dash && value.isZero())) return <span className="text-muted">-</span>;
   const tone = colored && value.isNegative() ? "text-loss" : "";
   return (
-    <span className={`whitespace-nowrap ${tone}`}>
+    <span className={`amount whitespace-nowrap ${tone}`}>
       {fmtMoney(value, currency, digits)}
       {converted ? (
         <span className="ml-0.5 text-[0.7em] text-muted" title="umgerechnet in Anzeigewährung">
@@ -64,7 +64,7 @@ export function Change({
   const tone = toneOf(amount ?? null);
   return (
     <span className="whitespace-nowrap">
-      <span className={TONE_CLASS[tone]}>
+      <span className={`amount ${TONE_CLASS[tone]}`}>
         {amount == null ? "-" : `${amount.gt(0) ? "+" : ""}${fmtMoney(amount, currency, digits)}`}
       </span>
       <span className="text-muted"> / </span>

@@ -32,7 +32,17 @@ export interface IngestResult {
   status: "success" | "duplicate";
   accounts: string[];
   counts: Record<string, number>;
+  /** Faktenzeilen dieses Laufs: neu angelegt, geändert oder schon unverändert vorhanden. */
+  rows: RowTally;
 }
+
+export interface RowTally {
+  new: number;
+  updated: number;
+  known: number;
+}
+
+const emptyTally = (): RowTally => ({ new: 0, updated: 0, known: 0 });
 
 export class IngestError extends Error {
   constructor(
@@ -90,7 +100,7 @@ export async function ingestStatement(db: Database, input: IngestInput): Promise
       .limit(1);
     if (done) {
       await finishRun(db, runId, { status: "duplicate", rawStatementId: rawId, stats: {} });
-      return { runId, status: "duplicate", accounts: [], counts: {} };
+      return { runId, status: "duplicate", accounts: [], counts: {}, rows: emptyTally() };
     }
 
     // 3. Parsen.
@@ -102,11 +112,18 @@ export async function ingestStatement(db: Database, input: IngestInput): Promise
     }
 
     // 4. Übernehmen.
-    const { accounts, counts } = await db.transaction(async (tx) => {
+    const { accounts, counts, rows } = await db.transaction(async (tx) => {
       const accountIds = await resolveAccounts(tx, input.connection, report.statements);
       const counts: Record<string, number> = {};
-      const add = (k: string, n: number) => {
-        counts[k] = (counts[k] ?? 0) + n;
+      const rows = emptyTally();
+      const add = (k: string, n: number | RowTally) => {
+        const t = typeof n === "number" ? null : n;
+        counts[k] = (counts[k] ?? 0) + (t ? t.new + t.updated + t.known : (n as number));
+        if (t) {
+          rows.new += t.new;
+          rows.updated += t.updated;
+          rows.known += t.known;
+        }
       };
 
       await upsertInstruments(
@@ -152,15 +169,16 @@ export async function ingestStatement(db: Database, input: IngestInput): Promise
         rawStatementId: rawId,
         stats: {
           counts,
+          rows,
           accounts: report.statements.map((s) => s.accountId),
           unknownFields: report.unknownFields,
           skippedElements: report.skippedElements,
         },
       });
-      return { accounts: report.statements.map((s) => s.accountId), counts };
+      return { accounts: report.statements.map((s) => s.accountId), counts, rows };
     });
 
-    return { runId, status: "success", accounts, counts };
+    return { runId, status: "success", accounts, counts, rows };
   } catch (err) {
     const code =
       err instanceof IngestError ? err.code : ((err as { code?: string }).code ?? "error");
@@ -320,21 +338,56 @@ interface FactTable {
   ibkrKey: Parameters<typeof eq>[0];
 }
 
-/** Upsert über (Depot, ibkr_key); eine erneut geladene Zeile ersetzt die alte. */
-async function upsertFacts<T extends PgTable & FactTable>(
+/**
+ * Upsert über (Depot, ibkr_key); eine erneut geladene Zeile ersetzt die alte.
+ * Zählt dabei, welche Zeilen neu sind, welche sich geändert haben (anderes
+ * `raw`) und welche unverändert schon vorhanden waren.
+ */
+async function upsertFacts<T extends PgTable & FactTable & { raw: Parameters<typeof eq>[0] }>(
   tx: Tx,
   table: T,
   rows: T["$inferInsert"][],
-): Promise<number> {
-  if (rows.length === 0) return 0;
+): Promise<RowTally> {
+  const tally = emptyTally();
+  if (rows.length === 0) return tally;
   const set = excludedSet(table, ["id", "accountId", "ibkrKey"]);
   for (const part of chunks(rows)) {
+    const byAccount = new Map<string, string[]>();
+    for (const r of part as { accountId: string; ibkrKey: string }[]) {
+      byAccount.set(r.accountId, [...(byAccount.get(r.accountId) ?? []), r.ibkrKey]);
+    }
+    const before = new Map<string, string>();
+    for (const [accountId, keys] of byAccount) {
+      const existing = (await tx
+        .select({ key: table.ibkrKey, raw: table.raw } as never)
+        .from(table as never)
+        .where(and(eq(table.accountId, accountId), inArray(table.ibkrKey, keys)))) as {
+        key: string;
+        raw: Record<string, string>;
+      }[];
+      for (const e of existing) before.set(`${accountId}|${e.key}`, canonical(e.raw));
+    }
+    for (const r of part as { accountId: string; ibkrKey: string; raw: Record<string, string> }[]) {
+      const old = before.get(`${r.accountId}|${r.ibkrKey}`);
+      if (old === undefined) tally.new++;
+      else if (old === canonical(r.raw)) tally.known++;
+      else tally.updated++;
+    }
     await tx
       .insert(table)
       .values(part)
       .onConflictDoUpdate({ target: [table.accountId, table.ibkrKey] as never, set: set as never });
   }
-  return rows.length;
+  return tally;
+}
+
+/** JSON mit sortierten Schlüsseln, damit jsonb aus der Datenbank vergleichbar ist. */
+function canonical(raw: Record<string, string>): string {
+  return JSON.stringify(
+    Object.keys(raw)
+      .sort()
+      .map((k) => [k, raw[k]]),
+  );
 }
 
 async function upsertInstruments(tx: Tx, all: FlexStatement["instruments"]): Promise<void> {

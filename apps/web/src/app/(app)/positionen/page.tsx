@@ -18,6 +18,7 @@ import {
   Amount,
   EmptyState,
   ExportLink,
+  Hint,
   OptionStatsBadges,
   Pct,
   QuantityPill,
@@ -61,6 +62,7 @@ import { POSITION_TABS } from "./tabs";
 export const dynamic = "force-dynamic";
 
 const RECENT_DAYS = [7, 14, 30, 90];
+const RECENT_CLOSED_DAYS = 14;
 
 export default async function OpenPositionsPage({
   searchParams,
@@ -305,6 +307,12 @@ export default async function OpenPositionsPage({
       </tr>
     );
   });
+
+  // Kürzlich geschlossen: Kampagnen, deren letzter Trade höchstens 14 Tage zurückliegt.
+  const closedSince = addDays(t, -RECENT_CLOSED_DAYS);
+  const recentlyClosed = filterCampaigns(p, journal, "closed", filters)
+    .filter((c) => c.lastDate >= closedSince)
+    .sort((a, b) => (a.lastDate < b.lastDate ? 1 : a.lastDate > b.lastDate ? -1 : 0));
 
   const since = addDays(t, -days);
   const orderCols = orderColumns(p, journal);
@@ -624,6 +632,71 @@ export default async function OpenPositionsPage({
           </table>
         </div>
       </SelectionProvider>
+
+      <div className="mt-6 mb-2 flex items-center gap-2">
+        <h2 className="font-display text-sm font-semibold">kürzlich geschlossene Positionen</h2>
+        <Hint
+          text={`Positionen, die in den letzten ${RECENT_CLOSED_DAYS} Tagen auf null gegangen sind, mit ihrem Ergebnis`}
+        />
+      </div>
+      <div className="overflow-x-auto rounded border border-border bg-panel">
+        <table className={tableClass} data-testid="recently-closed">
+          <thead>
+            <tr>
+              <th className={th}>Symbol</th>
+              <th className={th}>Geschlossen</th>
+              <th className={th}>Eröffnet</th>
+              <HintTh
+                label="Σ Cashflow / Optionen / Aktien"
+                align="right"
+                hint="Ergebnis der Kampagne: Summe aller Zu- und Abflüsse nach Gebühren, aufgeteilt in Optionen und Aktien"
+              />
+              <th className={th}>Trades</th>
+              <HintTh
+                label="Optionsstatistik"
+                hint="Beendete Optionen je Art: Anteil verfallen (grün), zugeteilt bzw. ausgeübt (rot), geschlossen (grau)"
+              />
+            </tr>
+          </thead>
+          <tbody>
+            {recentlyClosed.length === 0 ? (
+              <tr>
+                <td colSpan={6} className={`${td} py-3 text-center text-muted`}>
+                  In den letzten {RECENT_CLOSED_DAYS} Tagen wurde keine Position geschlossen.
+                </td>
+              </tr>
+            ) : null}
+            {recentlyClosed.map((c) => (
+              <tr key={c.id} className={rowClass}>
+                <td className={td}>
+                  <Link className="text-info" href={positionHref(c.underlyingKey)}>
+                    {c.symbol}
+                  </Link>
+                </td>
+                <td className={td}>{fmtRelativeDate(c.lastDate, t)}</td>
+                <td className={td}>{fmtDate(c.firstDate)}</td>
+                <td className={`${td} text-right`}>
+                  <Amount value={c.cashflow.total} currency={c.currency} /> /{" "}
+                  <Amount value={c.cashflow.options} currency={c.currency} /> /{" "}
+                  <Amount value={c.cashflow.stocks} currency={c.currency} />
+                </td>
+                <td className={td}>
+                  {c.orderCount} ({c.holdingDays} Tage)
+                </td>
+                <td className={td}>
+                  <OptionStatsBadges stats={toOptionStats(c.optionStats)} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Link
+        href="/positionen/abgeschlossen"
+        className="mt-2 inline-block text-xs font-semibold text-gold-text hover:text-gold"
+      >
+        » alle abgeschlossenen Positionen
+      </Link>
 
       <div className="mt-6 mb-2 flex items-center gap-3">
         <h2 className="font-display text-sm font-semibold">kürzliche Trades</h2>

@@ -115,7 +115,12 @@ export function TimeChart({
               style={{ stroke: t === 0 ? IX.lineStrong : IX.line }}
               strokeDasharray={t === 0 ? undefined : "2 3"}
             />
-            <text x={PAD.left - 6} y={y(t) + 3} textAnchor="end" className="fill-muted text-[10px]">
+            <text
+              x={PAD.left - 6}
+              y={y(t) + 3}
+              textAnchor="end"
+              className={`fill-muted text-[10px] ${unit === "%" ? "" : "amount"}`}
+            >
               {compact(t)} {unit}
             </text>
           </g>
@@ -193,7 +198,7 @@ export function TimeChart({
           }}
         >
           <div className="text-muted">{h.label}</div>
-          <div className="font-semibold">{h.display}</div>
+          <div className="amount font-semibold">{h.display}</div>
           {h.note ? <div className="text-[11px] text-info">{h.note}</div> : null}
         </div>
       ) : null}
