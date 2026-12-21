@@ -71,7 +71,7 @@ export default async function CurrencyPositionsPage({
             ) : null}
             {rows.map((r) => (
               <tr key={`${r.accountId}|${r.pair}`} className={rowClass}>
-                <td className={`${td} text-accent`}>{r.pair}</td>
+                <td className={`${td} text-info`}>{r.pair}</td>
                 <td className={td}>{fmtShortDate(r.lastDate, t)}</td>
                 <td className={`${td} text-right`}>
                   <Amount value={r.cashflow} currency={r.currency} />

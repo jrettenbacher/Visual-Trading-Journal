@@ -45,7 +45,7 @@ export default function TwoFactorPage() {
       </form>
       <button
         type="button"
-        className="mt-4 w-full text-center text-sm text-muted hover:text-white"
+        className="mt-4 w-full text-center text-sm text-muted hover:text-ink"
         onClick={() => setUseBackup((v) => !v)}
       >
         {useBackup ? "Code aus der App verwenden" : "Wiederherstellungscode verwenden"}

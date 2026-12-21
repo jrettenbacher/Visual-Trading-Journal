@@ -40,7 +40,7 @@ export function Amount({
 export function Pct({ value, digits = 2 }: { value: Decimal | null | undefined; digits?: number }) {
   if (value == null) return <span className="text-muted">-</span>;
   const tone = toneOf(value);
-  const arrow = tone === "gain" ? "↑ " : tone === "loss" ? "↓ " : "";
+  const arrow = tone === "gain" ? "▲ " : tone === "loss" ? "▼ " : "";
   return (
     <span className={`whitespace-nowrap ${TONE_CLASS[tone]}`}>
       {arrow}
@@ -85,7 +85,7 @@ export function Pill({
   return (
     <span
       title={title}
-      className={`inline-flex items-center rounded px-1.5 py-px text-[11px] font-medium leading-4 whitespace-nowrap ${className}`}
+      className={`inline-flex items-center rounded-badge px-1.5 py-px text-[11px] font-medium leading-4 whitespace-nowrap ${className}`}
     >
       {children}
     </span>
@@ -93,10 +93,10 @@ export function Pill({
 }
 
 const KIND_CLASS: Record<OptionKind, string> = {
-  "-P": "border-amber-400/60",
-  "-C": "border-violet-400/60",
-  "+P": "border-amber-200/60",
-  "+C": "border-sky-400/60",
+  "-P": "border-gold/70",
+  "-C": "border-info/70",
+  "+P": "border-gold/35",
+  "+C": "border-info/35",
 };
 
 export interface OptionStat {
@@ -117,9 +117,9 @@ export function OptionStatsBadges({ stats }: { stats: OptionStat[] }) {
     <span className="inline-flex flex-wrap gap-1">
       {stats.map((s) => {
         const parts = [
-          { v: s.expired, cls: "bg-gain/25 text-gain", label: "verfallen" },
-          { v: s.assigned, cls: "bg-loss/25 text-loss", label: "zugeteilt/ausgeübt" },
-          { v: s.closed, cls: "bg-white/10 text-gray-300", label: "geschlossen" },
+          { v: s.expired, cls: "bg-gain/20 text-gain", label: "verfallen" },
+          { v: s.assigned, cls: "bg-loss/20 text-loss", label: "zugeteilt/ausgeübt" },
+          { v: s.closed, cls: "bg-raised text-silver", label: "geschlossen" },
         ].filter((p) => p.v.gt(0));
         const title = `${s.kind}: ${fmtNumber(s.total, 0)} Kontrakte – ${parts
           .map((p) => `${p.label} ${fmtNumber(p.v, 0)}`)
@@ -128,7 +128,7 @@ export function OptionStatsBadges({ stats }: { stats: OptionStat[] }) {
           <span
             key={s.kind}
             title={title}
-            className={`inline-flex items-center overflow-hidden rounded border text-[10px] leading-4 ${KIND_CLASS[s.kind]}`}
+            className={`inline-flex items-center overflow-hidden rounded-badge border text-[10px] leading-4 ${KIND_CLASS[s.kind]}`}
           >
             <span className="px-1 font-semibold">{s.kind}</span>
             {parts.map((p) => (
@@ -155,15 +155,15 @@ export function InstrumentPill({
 }) {
   const [label, cls] =
     putCall === "C"
-      ? ["Call", "bg-sky-500/20 text-sky-300"]
+      ? ["Call", "border-info/50 bg-info/15 text-info"]
       : putCall === "P"
-        ? ["Put", "bg-amber-500/20 text-amber-300"]
+        ? ["Put", "border-gold/50 bg-gold/15 text-gold-text"]
         : assetCategory === "CASH"
-          ? ["Devisen", "bg-white/10 text-gray-300"]
+          ? ["Devisen", "border-border bg-raised text-silver"]
           : assetCategory === "FUT"
-            ? ["Future", "bg-white/10 text-gray-300"]
-            : ["Aktie", "bg-gain/20 text-gain"];
-  return <Pill className={`${cls} ${muted ? "opacity-50" : ""}`}>{label}</Pill>;
+            ? ["Future", "border-border bg-raised text-silver"]
+            : ["Aktie", "border-gold bg-panel text-ink"];
+  return <Pill className={`border ${cls} ${muted ? "opacity-50" : ""}`}>{label}</Pill>;
 }
 
 /** Bestandsangabe als Pill: 100 (Aktien), -6C, -2P. */
@@ -177,11 +177,11 @@ export function QuantityPill({
   const text = `${fmtNumber(quantity, quantity.isInteger() ? 0 : 2)}${putCall ?? ""}`;
   const cls =
     putCall === "C"
-      ? "border-violet-400/70 text-violet-200"
+      ? "border-info/70 text-info"
       : putCall === "P"
-        ? "border-amber-400/70 text-amber-200"
-        : "border-gain/70 text-gain";
-  return <Pill className={`rounded-full border ${cls}`}>{text}</Pill>;
+        ? "border-gold/70 text-gold-text"
+        : "border-border-strong text-ink";
+  return <Pill className={`border ${cls}`}>{text}</Pill>;
 }
 
 export interface TabItem {
@@ -201,10 +201,10 @@ export function Tabs({ items, active }: { items: TabItem[]; active: string }) {
             key={t.href}
             href={t.href}
             aria-current={t.href === active ? "page" : undefined}
-            className={`border-b-2 px-2 py-2.5 text-xs font-semibold ${
+            className={`border-b-2 px-2 py-2.5 font-display text-xs font-semibold ${
               t.href === active
-                ? "border-white text-white"
-                : "border-transparent text-muted hover:text-white"
+                ? "border-gold text-ink"
+                : "border-transparent text-muted hover:text-ink"
             }`}
           >
             {t.label}
@@ -235,7 +235,7 @@ export function SearchForm({
           defaultValue={q}
           placeholder="Suche"
           aria-label="Suche"
-          className="w-56 rounded border border-border bg-nav px-3 py-1.5 text-xs"
+          className="w-56 rounded border border-border-strong bg-bg px-3 py-1.5 text-xs"
         />
       </form>
     </search>
@@ -259,7 +259,7 @@ export function ExportLink({
       download
       aria-label="Als CSV exportieren"
       title="Als CSV exportieren (Excel)"
-      className="rounded border border-border bg-nav px-2 py-1 text-sm leading-none text-muted hover:text-white"
+      className="rounded border border-border-strong bg-bg px-2 py-1 text-sm leading-none text-muted hover:border-gold hover:text-ink"
       data-testid="export-csv"
     >
       ⤓
@@ -280,7 +280,9 @@ export function Panel({
 }) {
   return (
     <section className={`flex flex-col rounded border border-border bg-panel ${className}`}>
-      {title ? <h2 className="px-4 pt-3 text-center text-sm font-semibold">{title}</h2> : null}
+      {title ? (
+        <h2 className="px-4 pt-3 text-center font-display text-sm font-semibold">{title}</h2>
+      ) : null}
       <div className="flex-1 p-4">{children}</div>
       {footer ? (
         <div className="border-t border-border px-4 py-2 text-xs font-semibold">{footer}</div>
@@ -327,7 +329,7 @@ export function Pagination({
         {text}
       </span>
     ) : (
-      <Link aria-label={label} href={href(p)} className="px-2 hover:text-white">
+      <Link aria-label={label} href={href(p)} className="px-2 hover:text-ink">
         {text}
       </Link>
     );
@@ -339,7 +341,7 @@ export function Pagination({
           <Link
             key={s}
             href={href(1, s)}
-            className={`px-1 ${s === pageSize ? "font-semibold text-white" : "hover:text-white"}`}
+            className={`px-1 ${s === pageSize ? "font-semibold text-ink" : "hover:text-ink"}`}
           >
             {s}
           </Link>
@@ -377,4 +379,4 @@ export function str(v: string | string[] | undefined): string {
 export const th = "px-2 py-2 text-left font-normal text-muted";
 export const td = "px-2 py-1.5 align-middle";
 export const tableClass = "w-full border-collapse text-xs";
-export const rowClass = "border-t border-border hover:bg-white/[0.03]";
+export const rowClass = "border-t border-border hover:bg-raised";

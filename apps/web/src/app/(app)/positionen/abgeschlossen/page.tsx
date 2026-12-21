@@ -112,7 +112,7 @@ export default async function ClosedPositionsPage({
                     <span className="inline-flex items-center gap-2">
                       <InstrumentPill assetCategory={hasStock ? "STK" : "OPT"} putCall={null} />
                       <Link
-                        className="text-accent"
+                        className="text-info"
                         href={`/trades?q=${encodeURIComponent(c.symbol)}`}
                       >
                         {c.symbol}

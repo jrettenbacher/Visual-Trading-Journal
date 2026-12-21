@@ -37,7 +37,7 @@ export default async function CashPage({
   ]);
   const header = (
     <div className="mb-3 flex items-center justify-between gap-4">
-      <h1 className="text-lg font-semibold">Bar-Transaktionen</h1>
+      <h1 className="font-display text-lg font-semibold">Bar-Transaktionen</h1>
       <div className="flex items-center gap-2">
         <FilterBar
           q={filters.q}
@@ -107,7 +107,7 @@ export default async function CashPage({
                 </td>
                 <td className={td} title={r.cls.unknown ? `IBKR-Typ: ${r.type}` : undefined}>
                   {r.cls.label}
-                  {r.cls.unknown ? <span className="text-amber-300"> ({r.type})</span> : null}
+                  {r.cls.unknown ? <span className="text-warning"> ({r.type})</span> : null}
                 </td>
                 <td className={`${td} text-right`}>
                   <Amount value={r.amount} currency={r.currency} />
@@ -115,17 +115,17 @@ export default async function CashPage({
                 <td className={td}>{r.description}</td>
                 <td className={td}>
                   {r.symbol ? (
-                    <a className="text-accent" href={`/trades?q=${encodeURIComponent(r.symbol)}`}>
+                    <a className="text-info" href={`/trades?q=${encodeURIComponent(r.symbol)}`}>
                       {r.symbol}
                     </a>
                   ) : (
                     "-"
                   )}
                 </td>
-                <td className={`${td} text-center text-gray-200`}>
+                <td className={`${td} text-center text-ink`}>
                   <MoodPicker kind="cash" refKey={r.refKey} initial={r.note.mood} />
                 </td>
-                <td className={`${td} text-gray-200`}>
+                <td className={`${td} text-ink`}>
                   <CommentField kind="cash" refKey={r.refKey} initial={r.note.comment} />
                 </td>
               </tr>
@@ -137,7 +137,7 @@ export default async function CashPage({
                 <td className={td}>Summe</td>
                 <td className={td}>
                   {incomplete ? (
-                    <span className="text-[11px] font-normal text-amber-300">
+                    <span className="text-[11px] font-normal text-warning">
                       Kurse fehlen, Summe unvollständig
                     </span>
                   ) : null}

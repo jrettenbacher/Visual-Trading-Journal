@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { IX } from "./charts";
 
 export interface TimePoint {
   /** Eindeutiger Schlüssel, z. B. Datum oder Zeitraum. */
@@ -42,7 +43,7 @@ export function TimeChart({
   points,
   kind,
   height = 220,
-  color = "#338ced",
+  color = IX.gold,
   unit,
   label,
 }: {
@@ -111,7 +112,7 @@ export function TimeChart({
               x2={width - PAD.right}
               y1={y(t)}
               y2={y(t)}
-              stroke={t === 0 ? "#8f94ad" : "#2c3048"}
+              stroke={t === 0 ? IX.lineStrong : IX.line}
               strokeDasharray={t === 0 ? undefined : "2 3"}
             />
             <text x={PAD.left - 6} y={y(t) + 3} textAnchor="end" className="fill-muted text-[10px]">
@@ -142,8 +143,8 @@ export function TimeChart({
                   cx={x(i)}
                   cy={y(p.value)}
                   r={4}
-                  fill="#00a888"
-                  stroke="#1c1f33"
+                  fill={IX.info}
+                  stroke={IX.surface}
                   strokeWidth={2}
                 />
               ) : null,
@@ -162,7 +163,7 @@ export function TimeChart({
                 width={bw}
                 height={Math.max(1, bottom - top)}
                 rx={Math.min(3, bw / 3)}
-                fill={p.value < 0 ? "#eb6263" : color}
+                fill={p.value < 0 ? IX.negative : color}
                 opacity={hover == null || hover === i ? 1 : 0.6}
               />
             );
@@ -174,21 +175,21 @@ export function TimeChart({
             x2={x(hover)}
             y1={PAD.top}
             y2={PAD.top + plotH}
-            stroke="#8f94ad"
+            stroke={IX.muted}
             strokeDasharray="3 3"
           />
         ) : null}
       </svg>
       {h && hover != null ? (
         <div
-          className="pointer-events-none absolute top-1 rounded border border-border bg-nav px-2 py-1 text-xs shadow"
+          className="pointer-events-none absolute top-1 rounded border border-border bg-nav px-2 py-1 text-xs shadow-float"
           style={{
             left: Math.min(width - 180, Math.max(0, x(hover) + 10)),
           }}
         >
           <div className="text-muted">{h.label}</div>
           <div className="font-semibold">{h.display}</div>
-          {h.note ? <div className="text-[11px] text-gain">{h.note}</div> : null}
+          {h.note ? <div className="text-[11px] text-info">{h.note}</div> : null}
         </div>
       ) : null}
     </div>

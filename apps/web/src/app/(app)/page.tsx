@@ -8,7 +8,7 @@ import {
   money,
 } from "@vtj/core";
 import Link from "next/link";
-import { Donut, Gauge, OTHER_COLOR, SERIES, type Slice } from "@/components/charts";
+import { Donut, Gauge, IX, OTHER_COLOR, SERIES, type Slice } from "@/components/charts";
 import { Amount, EmptyState, Panel, Tabs, td, th } from "@/components/ui";
 import { fmtDate, fmtMoney, fmtNumber, fmtPercent } from "@/lib/format";
 import { UNASSIGNED, UNASSIGNED_LABEL } from "@/lib/journal";
@@ -29,16 +29,26 @@ const ASSET_LABEL: Record<AssetType, string> = {
   "-P": "-P (Short-Put)",
 };
 
+/** Farben wie die Typ-Badges: Aktien Silber, Calls Info-Blau, Puts Gold; Short kräftiger. */
+const ASSET_COLOR: Record<AssetType, string> = {
+  "asset-long": "#d4d5d8",
+  "asset-short": "#8e939a",
+  "+C": "#2d5f92",
+  "-C": IX.info,
+  "+P": "#9a7438",
+  "-P": IX.gold,
+};
+
 /** Hebel: bis 1 grün, bis 2 gelb, darüber rot (Annahme, bis Jörg eigene Schwellen festlegt). */
 const LEVERAGE_ZONES = [
-  { to: 1, color: "#0aac23" },
-  { to: 2, color: "#d28e05" },
-  { to: 4, color: "#eb6263" },
+  { to: 1, color: IX.positive },
+  { to: 2, color: IX.warning },
+  { to: 4, color: IX.negative },
 ];
 const CASH_ZONES = [
-  { to: 0, color: "#eb6263" },
-  { to: 20, color: "#d28e05" },
-  { to: 100, color: "#0aac23" },
+  { to: 0, color: IX.negative },
+  { to: 20, color: IX.warning },
+  { to: 100, color: IX.positive },
 ];
 
 function latestNavCash(p: Portfolio): Money[] {
@@ -85,7 +95,12 @@ function journalSlices(
   }));
   const rest = named.slice(7).reduce((a, [, v]) => a.plus(v), ZERO);
   if (rest.gt(0))
-    slices.push({ label: "Andere", value: rest.toNumber(), display: fmt0(rest), color: "#9aa0b8" });
+    slices.push({
+      label: "Andere",
+      value: rest.toNumber(),
+      display: fmt0(rest),
+      color: IX.lineStrong,
+    });
   const none = sums.get(UNASSIGNED);
   if (none?.gt(0))
     slices.push({
@@ -110,7 +125,7 @@ export default async function DepotPage() {
         {tabs}
         <EmptyState>
           Depots verbindest du unter{" "}
-          <Link className="text-accent" href="/verbindungen">
+          <Link className="text-gold-text hover:text-gold" href="/verbindungen">
             Verbindungen
           </Link>
           . Die Historie wird im Hintergrund geladen.
@@ -179,7 +194,7 @@ export default async function DepotPage() {
       label: "Gehebelt",
       value: num(o.leveraged.amount),
       display: fmt0(o.leveraged.amount),
-      color: "#eb6263",
+      color: IX.negative,
     },
     {
       label: "Frei",
@@ -203,11 +218,11 @@ export default async function DepotPage() {
       display: fmt0(rest),
       color: OTHER_COLOR,
     });
-  const typeSlices: Slice[] = (Object.keys(ASSET_LABEL) as AssetType[]).map((t, i) => ({
+  const typeSlices: Slice[] = (Object.keys(ASSET_LABEL) as AssetType[]).map((t) => ({
     label: ASSET_LABEL[t],
     value: num(o.byType[t].amount),
     display: fmt0(o.byType[t].amount),
-    color: SERIES[i] ?? OTHER_COLOR,
+    color: ASSET_COLOR[t],
   }));
   const risk = journalSlices(top, journal, "riskClass", fmt0);
   const sector = journalSlices(top, journal, "sector", fmt0);
@@ -386,7 +401,7 @@ export default async function DepotPage() {
             </tbody>
           </table>
           {navCashSum?.minus(balanceSum).abs().gt(1) ? (
-            <p className="mt-2 text-[11px] text-amber-300">
+            <p className="mt-2 text-[11px] text-warning">
               Die Summe aus den importierten Buchungen weicht vom Cash laut IBKR ab. Meist fehlt ein
               Teil der Historie (Einzahlungen vor dem ersten Import); Freies Kapital und Cashquote
               rechnen mit dem Wert von IBKR.

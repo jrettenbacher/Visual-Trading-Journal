@@ -49,7 +49,7 @@ export default function LoginPage() {
       </form>
       <p className="mt-4 text-center text-sm text-muted">
         Noch kein Konto?{" "}
-        <Link className="text-accent" href="/signup">
+        <Link className="text-gold-text hover:text-gold" href="/signup">
           Registrieren
         </Link>
       </p>

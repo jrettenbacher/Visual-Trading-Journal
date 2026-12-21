@@ -36,8 +36,8 @@ export function FilterBar({
             aria-label={`Filter ${s.label}`}
             defaultValue={s.value}
             onChange={() => form.current?.requestSubmit()}
-            className={`max-w-48 rounded border bg-nav px-2 py-1.5 text-xs ${
-              s.value ? "border-accent" : "border-border"
+            className={`max-w-48 rounded border bg-bg px-2 py-1.5 text-xs ${
+              s.value ? "border-gold" : "border-border-strong"
             }`}
           >
             {s.options.map((o) => (
@@ -53,7 +53,7 @@ export function FilterBar({
           defaultValue={q}
           placeholder="Suche"
           aria-label="Suche"
-          className="w-56 rounded border border-border bg-nav px-3 py-1.5 text-xs"
+          className="w-56 rounded border border-border-strong bg-bg px-3 py-1.5 text-xs"
         />
       </form>
     </search>
