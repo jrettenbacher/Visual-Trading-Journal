@@ -1,11 +1,12 @@
 import { isOption } from "@vtj/core";
+import { isDividend } from "./dividends";
 import { fmtDate, fmtTime } from "./format";
 import { type CsvValue, csvNumber, orderRefKey, toCsv } from "./journal";
 import { EMPTY_TRADE, type Journal, noteKey } from "./journal-db";
 import {
   filterCampaigns,
   filterCash,
-  filterOrders,
+  filterTradeItems,
   type PositionFilters,
   positionNoteOf,
   type TradeFilters,
@@ -87,11 +88,37 @@ export function buildExport(
       "Kommentar",
     ];
     const orders = sortBy(
-      filterOrders(p, journal, params),
+      filterTradeItems(p, journal, params),
       orderColumns(p, journal),
       ORDER_DEFAULT,
     );
     const rows = orders.map((o): CsvValue[] => {
+      if (isDividend(o)) {
+        const note = journal.trades.get(noteKey("cash", o.refKey)) ?? EMPTY_TRADE;
+        return [
+          date(o.date),
+          fmtTime(o.dateTime),
+          depot(o.accountId),
+          o.symbol,
+          o.symbol,
+          "STK",
+          "",
+          "",
+          "",
+          "Dividende",
+          "",
+          "",
+          "",
+          csvNumber(o.netCash),
+          csvNumber(o.tax),
+          "",
+          "",
+          "",
+          o.currency,
+          note.mood,
+          note.comment,
+        ];
+      }
       const i = o.instrument;
       const note = journal.trades.get(noteKey("order", orderRefKey(o))) ?? EMPTY_TRADE;
       const opt = isOption(i);

@@ -195,7 +195,10 @@ export function Tabs({ items, active }: { items: TabItem[]; active: string }) {
   return (
     <>
       {current ? <h1 className="sr-only">{current.label}</h1> : null}
-      <nav aria-label="Reiter" className="-mx-4 -mt-4 mb-4 flex gap-1 border-b border-border px-4">
+      <nav
+        aria-label="Reiter"
+        className="-mx-4 -mt-4 mb-4 flex gap-1 overflow-x-auto whitespace-nowrap border-b border-border px-4"
+      >
         {items.map((t) => (
           <Link
             key={t.href}

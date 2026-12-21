@@ -46,9 +46,9 @@ export default async function CashPage({
     loadJournal(session.user.id),
   ]);
   const header = (
-    <div className="mb-3 flex items-center justify-between gap-4">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-4">
       <h1 className="font-display text-lg font-semibold">Bar-Transaktionen</h1>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <FilterBar
           q={filters.q}
           selects={[

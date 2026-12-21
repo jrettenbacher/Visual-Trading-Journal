@@ -114,7 +114,7 @@ export default async function ConnectionsPage() {
                 {c.kind === "master" ? `Master ${c.masterAccountId}` : "Einzelkonto"} · Query{" "}
                 {c.queryIds.activity ?? "–"}
               </span>
-              <div className="ml-auto">
+              <div className="sm:ml-auto">
                 <SyncButtons connectionId={c.id} historyComplete={c.backfillCompletedAt != null} />
               </div>
             </header>
@@ -156,28 +156,30 @@ export default async function ConnectionsPage() {
             </dl>
 
             {own.length ? (
-              <table className="w-full text-sm">
-                <thead className="text-left text-xs text-muted">
-                  <tr>
-                    <th className="py-1 font-normal">Depot</th>
-                    <th className="py-1 font-normal">Konto</th>
-                    <th className="py-1 font-normal">Art</th>
-                    <th className="py-1 font-normal">Basiswährung</th>
-                    <th className="py-1 font-normal">Eröffnet</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {own.map((a) => (
-                    <tr key={a.id} className="border-t border-border">
-                      <td className="py-1">{a.name}</td>
-                      <td className="py-1">{a.ibkrAccountId}</td>
-                      <td className="py-1">{KIND[a.kind]}</td>
-                      <td className="py-1">{a.baseCurrency}</td>
-                      <td className="py-1">{formatIsoDate(a.openedOn)}</td>
+              <div className="overflow-x-auto">
+                <table className="w-full whitespace-nowrap text-sm [&_td]:pr-4 [&_th]:pr-4">
+                  <thead className="text-left text-xs text-muted">
+                    <tr>
+                      <th className="py-1 font-normal">Depot</th>
+                      <th className="py-1 font-normal">Konto</th>
+                      <th className="py-1 font-normal">Art</th>
+                      <th className="py-1 font-normal">Basiswährung</th>
+                      <th className="py-1 font-normal">Eröffnet</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {own.map((a) => (
+                      <tr key={a.id} className="border-t border-border">
+                        <td className="py-1">{a.name}</td>
+                        <td className="py-1">{a.ibkrAccountId}</td>
+                        <td className="py-1">{KIND[a.kind]}</td>
+                        <td className="py-1">{a.baseCurrency}</td>
+                        <td className="py-1">{formatIsoDate(a.openedOn)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             ) : null}
 
             {connRuns.length ? (
@@ -185,60 +187,66 @@ export default async function ConnectionsPage() {
                 <summary className="cursor-pointer text-muted hover:text-ink">
                   Letzte Abrufe
                 </summary>
-                <table className="mt-2 w-full text-xs" data-testid="import-runs">
-                  <thead className="text-left text-muted">
-                    <tr>
-                      <th className="py-1 font-normal">Gestartet</th>
-                      <th className="py-1 font-normal">Art</th>
-                      <th className="py-1 font-normal">Zeitraum</th>
-                      <th className="py-1 font-normal">Ergebnis</th>
-                      <th
-                        className="py-1 text-right font-normal"
-                        title="Zeilen, die es vorher noch nicht gab"
-                      >
-                        neu
-                      </th>
-                      <th
-                        className="py-1 text-right font-normal"
-                        title="Zeilen, die IBKR seit dem letzten Abruf geändert hat"
-                      >
-                        aktualisiert
-                      </th>
-                      <th
-                        className="py-1 text-right font-normal"
-                        title="Zeilen, die schon unverändert vorhanden waren"
-                      >
-                        bekannt
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {connRuns.slice(0, 15).map((r) => {
-                      const rows = runRows(r.stats);
-                      return (
-                        <tr key={r.id} className="border-t border-border">
-                          <td className="py-1">{dateTime.format(r.startedAt)}</td>
-                          <td className="py-1">{r.mode === "backfill" ? "Historie" : "Täglich"}</td>
-                          <td className="py-1">
-                            {formatIsoDate(r.fromDate)} – {formatIsoDate(r.toDate)}
-                          </td>
-                          <td className={`py-1 ${r.status === "failed" ? "text-loss" : ""}`}>
-                            {r.status === "success"
-                              ? "importiert"
-                              : r.status === "duplicate"
-                                ? "Datei schon bekannt"
-                                : r.status === "running"
-                                  ? "läuft"
-                                  : `fehlerhaft: ${r.errorMessage ?? r.errorCode ?? ""}`}
-                          </td>
-                          <td className="py-1 text-right">{rows ? fmtCount(rows.new) : "–"}</td>
-                          <td className="py-1 text-right">{rows ? fmtCount(rows.updated) : "–"}</td>
-                          <td className="py-1 text-right">{rows ? fmtCount(rows.known) : "–"}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                <div className="overflow-x-auto">
+                  <table className="mt-2 w-full text-xs" data-testid="import-runs">
+                    <thead className="text-left text-muted">
+                      <tr>
+                        <th className="py-1 font-normal">Gestartet</th>
+                        <th className="py-1 font-normal">Art</th>
+                        <th className="py-1 font-normal">Zeitraum</th>
+                        <th className="py-1 font-normal">Ergebnis</th>
+                        <th
+                          className="py-1 text-right font-normal"
+                          title="Zeilen, die es vorher noch nicht gab"
+                        >
+                          neu
+                        </th>
+                        <th
+                          className="py-1 text-right font-normal"
+                          title="Zeilen, die IBKR seit dem letzten Abruf geändert hat"
+                        >
+                          aktualisiert
+                        </th>
+                        <th
+                          className="py-1 text-right font-normal"
+                          title="Zeilen, die schon unverändert vorhanden waren"
+                        >
+                          bekannt
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {connRuns.slice(0, 15).map((r) => {
+                        const rows = runRows(r.stats);
+                        return (
+                          <tr key={r.id} className="border-t border-border">
+                            <td className="py-1">{dateTime.format(r.startedAt)}</td>
+                            <td className="py-1">
+                              {r.mode === "backfill" ? "Historie" : "Täglich"}
+                            </td>
+                            <td className="py-1">
+                              {formatIsoDate(r.fromDate)} – {formatIsoDate(r.toDate)}
+                            </td>
+                            <td className={`py-1 ${r.status === "failed" ? "text-loss" : ""}`}>
+                              {r.status === "success"
+                                ? "importiert"
+                                : r.status === "duplicate"
+                                  ? "Datei schon bekannt"
+                                  : r.status === "running"
+                                    ? "läuft"
+                                    : `fehlerhaft: ${r.errorMessage ?? r.errorCode ?? ""}`}
+                            </td>
+                            <td className="py-1 text-right">{rows ? fmtCount(rows.new) : "–"}</td>
+                            <td className="py-1 text-right">
+                              {rows ? fmtCount(rows.updated) : "–"}
+                            </td>
+                            <td className="py-1 text-right">{rows ? fmtCount(rows.known) : "–"}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </details>
             ) : null}
 

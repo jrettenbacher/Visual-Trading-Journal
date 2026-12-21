@@ -1,4 +1,5 @@
 import { type Campaign, classifyCashTransaction, type OrderRow } from "@vtj/core";
+import { dividendRows, type TradeItem } from "./dividends";
 import {
   cashRefKey,
   choiceOptions,
@@ -23,6 +24,31 @@ export interface TradeFilters {
   q: string;
   stimmung: string;
   kommentar: string;
+  /** Trade-Liste: "" alles, "trades" nur Orders, "dividenden" nur Dividenden. */
+  art?: string;
+}
+
+export const KIND_FILTERS = [
+  { value: "", label: "Trades und Dividenden" },
+  { value: "trades", label: "nur Trades" },
+  { value: "dividenden", label: "nur Dividenden" },
+] as const;
+
+/** Trade-Liste: Orders und Dividenden mit denselben Filtern. */
+export function filterTradeItems(p: Portfolio, journal: Journal, f: TradeFilters): TradeItem[] {
+  const orders = f.art === "dividenden" ? [] : filterOrders(p, journal, f);
+  const dividends =
+    f.art === "trades"
+      ? []
+      : dividendRows(p).filter((d) => {
+          const note = journal.trades.get(noteKey("cash", d.refKey)) ?? EMPTY_TRADE;
+          return (
+            matchesMood(f.stimmung, note.mood) &&
+            matchesComment(f.kommentar, note.comment) &&
+            matches(f.q, d.symbol, d.description, "Dividende", note.comment)
+          );
+        });
+  return [...orders, ...dividends];
 }
 
 export interface PositionFilters {

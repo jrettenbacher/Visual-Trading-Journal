@@ -239,10 +239,16 @@ describe("Fixture wheel-campaign (EUR-Konto mit USD-Optionen)", () => {
     expect(april?.trades).toBe(3);
     expect(s(april?.withdrawals)).toBe("-1000");
     expect(s(april?.interestReceived)).toBe("12.5");
-    // Prämie 178,95 $ zum Kurs der Eröffnung 0,921 in EUR realisiert
-    expect(s(april?.realized.options)).toBe("164.81295");
-    // Aktie: 10.000 $ × 0,88 − 9.500 $ × 0,958 (Kursgewinn in USD, Verlust in EUR)
-    expect(s(april?.realized.stocks)).toBe("-301");
+    // Realisiert in Handelswährung zum Kurs des Schließungstags (0,88) …
+    // Prämie 178,95 $ × 0,88
+    expect(s(april?.realized.options)).toBe("157.476");
+    // Aktie: (10.000 $ − 9.500 $) × 0,88
+    expect(s(april?.realized.stocks)).toBe("440");
+    // … und die implizite Währungsumwandlung bis zum Ergebnis in EUR:
+    // Prämie 178,95 $ × (0,921 − 0,88), Aktie 9.500 $ × (0,88 − 0,958)
+    expect(s(april?.realized.currency)).toBe("-733.66305");
+    // Summe wie in Basiswährung: 178,95 $ × 0,921 + 10.000 $ × 0,88 − 9.500 $ × 0,958
+    expect(s(april?.realized.total)).toBe("-136.18705");
     expect(april?.optionStats.map((o) => o.kind)).toEqual(["-C"]);
     const january = rows.find((r) => r.period === "2025-01");
     expect(s(january?.deposits)).toBe("50000");

@@ -27,13 +27,14 @@ async function shot(page: Page, name: string, fullPage = true) {
 /** Entfernt Nutzer, Depots und Rohdateien des Tests, damit DB-Tests danach dieselben Fixtures laden können. */
 async function cleanup() {
   const pool = new pg.Pool({ connectionString: databaseUrl });
-  const users = `select id from "user" where email = $1`;
+  const users = `select id from "user" where email = any($1)`;
+  const emails = [email];
   await pool.query(
     `delete from raw_statement where connection_id in (select id from flex_connection where user_id in (${users}))`,
-    [email],
+    [emails],
   );
-  await pool.query(`delete from broker_account where user_id in (${users})`, [email]);
-  await pool.query(`delete from "user" where email = $1`, [email]);
+  await pool.query(`delete from broker_account where user_id in (${users})`, [emails]);
+  await pool.query(`delete from "user" where email = any($1)`, [emails]);
   await pool.query(`delete from rate_limit`);
   await pool.end();
 }
@@ -97,6 +98,7 @@ test("Depot, Positionen, Trades und Bar mit importierten Daten", async ({ page }
   // Rendite & Cashflow
   await page.getByRole("link", { name: "Rendite & Cashflow" }).click();
   await expect(page.getByTestId("period-report")).toBeVisible();
+  await expect(page.getByTestId("period-report")).toContainText("Implizite Währungsumwandlungen");
   await shot(page, "depot-rendite");
 
   // Positionen
@@ -239,6 +241,14 @@ test("Depot, Positionen, Trades und Bar mit importierten Daten", async ({ page }
   await expect(page).toHaveURL(/q=RUT/);
   await expect(trades).not.toContainText("ABC:");
 
+  // Dividenden als Zeilen der Trade-Liste (netto, Quellensteuer unter Gebühren)
+  await page.goto("/trades?art=dividenden");
+  await expect(trades.locator("tbody tr").first()).toContainText("Dividende");
+  await expect(trades).not.toContainText("Verfallen");
+  await shot(page, "trades-dividenden");
+  await page.goto("/trades?art=trades");
+  await expect(trades).not.toContainText("Dividende");
+
   // Bar
   await page.getByRole("link", { name: "Bar", exact: true }).click();
   await expect(page.getByTestId("cash-table")).toBeVisible();
@@ -295,4 +305,34 @@ test("Depot, Positionen, Trades und Bar mit importierten Daten", async ({ page }
   await page.getByTestId("view-menu").getByText("Ansicht").click();
   await page.getByTestId("view-menu").getByLabel("Dunkel").check();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+
+  await checkMobile(page);
 });
+
+/** Mobilansicht mit den importierten Daten: Navigation unten, nichts breiter als der Bildschirm. */
+async function checkMobile(page: Page) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const mobileNav = page.getByRole("navigation", { name: "Navigation (mobil)" });
+  await expect(mobileNav).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Hauptnavigation" })).toBeHidden();
+  for (const [label, url, name] of [
+    ["Positionen", /\/positionen$/, "mobil-positionen"],
+    ["Trades", /\/trades$/, "mobil-trades"],
+    ["Bar", /\/bar$/, "mobil-bar"],
+    ["IBKR", /\/verbindungen$/, "mobil-verbindungen"],
+    ["Depot", /\/$/, "mobil-depot"],
+  ] as const) {
+    await mobileNav.getByRole("link", { name: label, exact: true }).click();
+    await expect(page).toHaveURL(url);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow, `${label} ist breiter als der Bildschirm`).toBeLessThanOrEqual(0);
+    await shot(page, name, false);
+  }
+  await page.goto("/rendite");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
+}

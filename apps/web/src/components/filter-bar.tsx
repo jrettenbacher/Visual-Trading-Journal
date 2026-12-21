@@ -25,7 +25,7 @@ export function FilterBar({
   const form = useRef<HTMLFormElement>(null);
   return (
     <search className="print:hidden">
-      <form ref={form} method="get" className="flex items-center gap-2">
+      <form ref={form} method="get" className="flex flex-wrap items-center gap-2">
         {Object.entries(hidden).map(([k, v]) =>
           v ? <input key={k} type="hidden" name={k} value={v} /> : null,
         )}
@@ -53,7 +53,7 @@ export function FilterBar({
           defaultValue={q}
           placeholder="Suche"
           aria-label="Suche"
-          className="w-56 rounded border border-border-strong bg-bg px-3 py-1.5 text-xs"
+          className="w-40 rounded border sm:w-56 border-border-strong bg-bg px-3 py-1.5 text-xs"
         />
       </form>
     </search>

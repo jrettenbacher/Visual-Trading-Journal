@@ -22,6 +22,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ view: strin
     q: get("q"),
     stimmung: get("stimmung"),
     kommentar: get("kommentar"),
+    art: get("art"),
     risiko: get("risiko"),
     branche: get("branche"),
     sort: get("sort"),
