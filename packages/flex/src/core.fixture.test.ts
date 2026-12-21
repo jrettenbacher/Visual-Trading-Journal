@@ -1,5 +1,6 @@
 import {
   analyze,
+  campaignSteps,
   capitalOverview,
   cashBalances,
   currencyPositions,
@@ -29,6 +30,7 @@ const s = (v: Decimal | null | undefined) => v?.toString();
 describe("Fixture wheel-campaign (EUR-Konto mit USD-Optionen)", () => {
   const input = load("synthetic/wheel-campaign.xml");
   const a = analyze(input);
+  const wheelAccount = input.accounts[0]?.accountId ?? "";
 
   it("stimmt mit IBKR überein (Positionen und FIFO je Ausführung)", () => {
     expect(a.reconciliation.positions).toEqual([]);
@@ -86,6 +88,77 @@ describe("Fixture wheel-campaign (EUR-Konto mit USD-Optionen)", () => {
     expect(s(stats["-P"]?.assigned.share)).toBe("1");
     expect(s(stats["-C"]?.assigned.share)).toBe("0.5");
     expect(s(stats["-C"]?.closed.share)).toBe("0.5");
+  });
+
+  it("zeigt laufende Summen je Geschäft der Wheel-Kampagne", () => {
+    const wheel = a.campaigns.filter((c) => c.symbol === "XYZ")[1];
+    if (!wheel) throw new Error("Wheel-Kampagne fehlt");
+    const steps = campaignSteps({
+      campaign: wheel,
+      executions: input.executions,
+      transfers: input.positionTransfers,
+      fifo: a.fifo,
+    });
+    // Nach der Zuteilung des Puts: 100 Aktien zum Strike, Prämie 208,95.
+    const assigned = steps.get("5100000008");
+    expect(s(assigned?.stock)).toBe("100");
+    expect(s(assigned?.puts)).toBe("0");
+    expect(s(assigned?.stockCost)).toBe("9500");
+    expect(s(assigned?.effectiveCost)).toBe("92.9105");
+    // Covered Call verkauft: Bestand −1 Call, Prämie senkt den Einstand.
+    const call = steps.get("5100000009");
+    expect(s(call?.calls)).toBe("-1");
+    expect(s(call?.cashflow.options)).toBe("327.9");
+    expect(s(call?.effectiveCost)).toBe("91.721");
+    // Zum Schluss alles auf null, Σ Cashflow wie die Kampagne. Die Zuteilung
+    // des Calls (gleicher Zeitpunkt wie der Aktienverkauf) zeigt denselben Stand.
+    const last = steps.get(wheel.executionKeys.at(-1) ?? "");
+    expect(s(last?.stock)).toBe("0");
+    expect(s(last?.cashflow.total)).toBe(s(wheel.cashflow.total));
+    expect(steps.get("5100000014")).toEqual(last);
+    expect(last?.effectiveCost).toBeNull();
+  });
+
+  it("beginnt auf Wunsch eine neue Kampagne und übernimmt die Aktien zum Einstand", () => {
+    const split = analyze({
+      ...input,
+      campaignStarts: [{ accountId: wheelAccount, executionKey: "5100000009" }],
+    });
+    const xyz = split.campaigns.filter((c) => c.symbol === "XYZ");
+    expect(xyz.map((c) => [c.status, c.firstDate, c.lastDate, c.manualStart])).toEqual([
+      ["closed", "2025-01-06", "2025-01-17", false],
+      ["closed", "2025-01-21", "2025-02-21", false],
+      ["closed", "2025-02-24", "2025-04-17", true],
+    ]);
+    const [, before, after] = xyz;
+    // Vorher: Put-Prämie, Aktienkauf zum Strike, Abgabe der Aktien zum Einstand.
+    expect(before?.carriedOut.map((l) => [s(l.quantity), s(l.cost)])).toEqual([["100", "9500"]]);
+    expect(s(before?.cashflow.options)).toBe("208.95");
+    expect(s(before?.cashflow.stocks)).toBe("0");
+    expect(s(before?.cashflow.total)).toBe("208.95");
+    // Nachher: Aktien zum Einstand übernommen, Calls und Verkauf.
+    expect(after?.carriedIn.map((l) => [s(l.quantity), s(l.cost)])).toEqual([["100", "9500"]]);
+    expect(s(after?.cashflow.options)).toBe("256.85");
+    expect(s(after?.cashflow.stocks)).toBe("500");
+    expect(after?.orderCount).toBe(5);
+    // Die Summe beider Teile entspricht der ungeteilten Kampagne.
+    expect(s(before?.cashflow.total.plus(after?.cashflow.total ?? 0))).toBe("965.8");
+    const steps = campaignSteps({
+      campaign: after as NonNullable<typeof after>,
+      executions: input.executions,
+      fifo: split.fifo,
+    });
+    // Effektiver Einstand beginnt neu: (9.500 − 118,95) / 100.
+    expect(s(steps.get("5100000009")?.effectiveCost)).toBe("93.8105");
+    expect(s(steps.get("5100000009")?.stock)).toBe("100");
+  });
+
+  it("ignoriert einen Kampagnenanfang beim ersten Geschäft", () => {
+    const same = analyze({
+      ...input,
+      campaignStarts: [{ accountId: wheelAccount, executionKey: "5100000005" }],
+    });
+    expect(same.campaigns.filter((c) => c.symbol === "XYZ")).toHaveLength(2);
   });
 
   it("führt ABC nach Ausübung des Long Calls mit effektivem Einstand", () => {

@@ -166,6 +166,18 @@ export interface CoreInput {
   openPositions: OpenPositionInput[];
   /** Hinweise aus dem Adapter, z. B. nicht verarbeitete Corporate Actions. */
   warnings: string[];
+  /**
+   * Vom Nutzer gesetzte Kampagnenanfänge ("Hier neue Position beginnen"):
+   * Mit dieser Ausführung beginnt eine neue Kampagne, auch wenn noch Aktien
+   * oder Optionen offen sind.
+   */
+  campaignStarts?: CampaignStart[];
+}
+
+export interface CampaignStart {
+  accountId: string;
+  /** ibkr_key der ersten Ausführung der Order, mit der die Kampagne beginnt. */
+  executionKey: string;
 }
 
 export function isOption(i: InstrumentRef): boolean {

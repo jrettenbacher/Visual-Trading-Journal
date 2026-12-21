@@ -6,6 +6,15 @@ import { ChoiceField } from "@/components/journal-inputs";
 import { KpiStrip } from "@/components/kpi-strip";
 import { OrderTable } from "@/components/order-table";
 import {
+  RowSelect,
+  type RowValues,
+  SelectAll,
+  SelectedSum,
+  SelectionLabel,
+  SelectionProvider,
+} from "@/components/selection";
+import { HintTh, SortTh } from "@/components/sort-header";
+import {
   Amount,
   EmptyState,
   ExportLink,
@@ -30,7 +39,23 @@ import {
 } from "@/lib/journal-views";
 import { convertSafe, getPortfolio } from "@/lib/portfolio";
 import { requireUser } from "@/lib/session";
-import { legTotals, mergeOptionStats, today, toOptionStats, ZERO } from "@/lib/view-helpers";
+import {
+  applySort,
+  OPEN_POSITION_DEFAULT,
+  ORDER_DEFAULT,
+  openPositionColumns,
+  orderColumns,
+  parseSort,
+} from "@/lib/sorting";
+import {
+  legTotals,
+  markOf,
+  mergeOptionStats,
+  positionHref,
+  today,
+  toOptionStats,
+  ZERO,
+} from "@/lib/view-helpers";
 import { POSITION_TABS } from "./tabs";
 
 export const dynamic = "force-dynamic";
@@ -68,25 +93,11 @@ export default async function OpenPositionsPage({
   const t = today();
   const asOf = p.asOf ?? t;
   const ccy = p.currency;
-  const campaigns = filterCampaigns(p, journal, "open", filters).sort((a, b) =>
-    a.symbol.localeCompare(b.symbol),
-  );
+  const columns = openPositionColumns(p, journal);
+  const sort = parseSort(str(sp.sort), columns, OPEN_POSITION_DEFAULT);
+  const campaigns = applySort(filterCampaigns(p, journal, "open", filters), sort, columns);
   const choices = journalChoices(journal);
-
-  // Kurs je Stück der Aktie aus dem letzten Positionsbericht.
-  const latestReport = new Map<string, string>();
-  for (const op of p.input.openPositions) {
-    const cur = latestReport.get(op.accountId);
-    if (!cur || op.reportDate > cur) latestReport.set(op.accountId, op.reportDate);
-  }
-  const mark = new Map<string, { price: Decimal; value: Decimal }>();
-  for (const op of p.input.openPositions) {
-    if (latestReport.get(op.accountId) !== op.reportDate || !op.markPrice) continue;
-    mark.set(`${op.accountId}|${op.instrument.conid}`, {
-      price: op.markPrice,
-      value: op.positionValue ?? op.markPrice.times(op.quantity),
-    });
-  }
+  const pageParams = { ...filters, tage: str(sp.tage), sort: str(sp.sort), tsort: str(sp.tsort) };
 
   // Abgleich mit IBKR: Positionen, die der Rechenkern anders sieht als der
   // letzte Positionsbericht, und angenommene Verfälle (Buchung fehlte).
@@ -119,6 +130,8 @@ export default async function OpenPositionsPage({
 
   const conv = (v: Decimal | null, from: string) =>
     v == null ? ZERO : (convertSafe(p, v, from, asOf) ?? ZERO);
+  const money = { kind: "money", currency: ccy, converted: true } as const;
+  const sh = { sort, params: pageParams };
   const sum = {
     stock: ZERO,
     calls: ZERO,
@@ -136,11 +149,28 @@ export default async function OpenPositionsPage({
     short: ZERO,
   };
 
+  const values: Record<string, RowValues> = {};
   const rows = campaigns.map((c) => {
     const legs = legTotals(c);
-    const stockLeg = c.legs.find((l) => l.instrument.putCall == null);
-    const m = stockLeg ? mark.get(`${c.accountId}|${stockLeg.instrument.conid}`) : undefined;
+    const m = markOf(p, c);
     const stockValue = m?.value ?? null;
+    const cv = (v: Decimal | null) => (v == null ? null : conv(v, c.currency).toString());
+    values[c.id] = {
+      stock: legs.find((l) => l.putCall == null)?.qty.toString() ?? null,
+      calls: legs.find((l) => l.putCall === "C")?.qty.toString() ?? null,
+      puts: legs.find((l) => l.putCall === "P")?.qty.toString() ?? null,
+      stockCost: cv(c.stock.cost),
+      orders: String(c.orderCount),
+      cash: cv(c.cashflow.total),
+      cashOpt: cv(c.cashflow.options),
+      cashStk: cv(c.cashflow.stocks),
+      stockValue: cv(stockValue),
+      profit: cv(c.profit),
+      bound: cv(c.bound),
+      invested: cv(c.investedLong.plus(c.investedShort)),
+      long: cv(c.investedLong),
+      short: cv(c.investedShort),
+    };
     const base = c.investedLong.plus(c.bound);
     const profitPct = c.profit && base.gt(0) ? c.profit.div(base) : null;
     for (const l of legs) {
@@ -163,8 +193,15 @@ export default async function OpenPositionsPage({
     const rowDiffs = diffsByCampaign.get(`${c.accountId}|${c.underlyingKey}`) ?? [];
     return (
       <tr key={c.id} className={rowClass}>
+        <td className={`${td} w-6`}>
+          <RowSelect id={c.id} label={c.symbol} />
+        </td>
         <td className={td}>
-          <Link className="text-info" href={`/trades?q=${encodeURIComponent(c.symbol)}`}>
+          <Link
+            className="text-info"
+            href={positionHref(c.underlyingKey)}
+            title="Alle Trades der Position mit laufenden Summen"
+          >
             {c.symbol}
           </Link>
           {rowDiffs.length ? (
@@ -270,6 +307,8 @@ export default async function OpenPositionsPage({
   });
 
   const since = addDays(t, -days);
+  const orderCols = orderColumns(p, journal);
+  const recentSort = parseSort(str(sp.tsort), orderCols, ORDER_DEFAULT);
   const recent = p.analysis.orders.filter(
     (o) => p.ibkrIds.has(o.accountId) && o.date > since && o.instrument.assetCategory !== "CASH",
   );
@@ -298,7 +337,7 @@ export default async function OpenPositionsPage({
               },
             ]}
           />
-          <ExportLink view="positionen" params={filters} />
+          <ExportLink view="positionen" params={{ ...filters, sort: str(sp.sort) }} />
         </div>
       </div>
       {diffs.length || assumed.length || splits.length || warnings.length ? (
@@ -376,101 +415,215 @@ export default async function OpenPositionsPage({
           ) : null}
         </details>
       ) : null}
-      <div className="overflow-x-auto rounded border border-border bg-panel">
-        <table className={tableClass} data-testid="open-positions">
-          <thead>
-            <tr>
-              <th className={th}>Symbol</th>
-              <th className={th}>Anzahl Aktien und Optionen</th>
-              <th className={th}>letzter Trade</th>
-              <th className={th}>Nächster Verfall</th>
-              <th
-                className={`${th} text-right`}
-                title="Einstand abzüglich aller Netto-Prämien der Kampagne je Aktie; in Klammern der Ø Kaufwert"
-              >
-                Effektiver Einstiegspreis / (nach Einbuchen)
-              </th>
-              <th className={`${th} text-right`}>Ø Kaufwert / pro Aktie</th>
-              <th className={`${th} text-right`}>Trades</th>
-              <th className={`${th} text-right`}>Σ Cashflow / Optionen / Aktien</th>
-              <th className={`${th} text-right`}>aktueller Aktienwert / pro Stück</th>
-              <th
-                className={`${th} text-right`}
-                title="Σ Cashflow + Marktwert; Prozent bezogen auf investiertes plus gebundenes Kapital"
-              >
-                Profit
-              </th>
-              <th
-                className={`${th} text-right`}
-                title="Strike × Multiplikator × Kontrakte ungedeckter Short-Optionen"
-              >
-                zusätzlicher Kapitalbedarf
-              </th>
-              <th className={`${th} text-right`}>Σ aktuell investiert / Long / Short</th>
-              <th className={`${th} text-center`}>Risikoklasse</th>
-              <th className={`${th} text-center`}>Branche</th>
-              <th className={th}>Optionsstatistik</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
+      <SelectionProvider values={values}>
+        <div className="overflow-x-auto rounded border border-border bg-panel">
+          <table className={tableClass} data-testid="open-positions">
+            <thead>
               <tr>
-                <td colSpan={15} className={`${td} py-4 text-center text-muted`}>
-                  Keine offenen Positionen.
-                </td>
+                <th className={`${th} w-6`}>
+                  <SelectAll />
+                </th>
+                <SortTh label="Symbol" column="symbol" {...sh} />
+                <SortTh
+                  label="Anzahl Aktien und Optionen"
+                  column="anzahl"
+                  first="desc"
+                  hint="Aktueller Bestand der Position: Aktien sowie Calls (C) und Puts (P) in Kontrakten"
+                  {...sh}
+                />
+                <SortTh label="letzter Trade" column="letzter" first="desc" {...sh} />
+                <SortTh
+                  label="Nächster Verfall"
+                  column="verfall"
+                  hint="Tage, bis die früheste Option der Position verfällt"
+                  {...sh}
+                />
+                <SortTh
+                  label="Effektiver Einstiegspreis / (nach Einbuchen)"
+                  column="einstieg"
+                  align="right"
+                  hint="Einstand der Aktien abzüglich aller Netto-Prämien der Kampagne je Aktie; in Klammern der Ø Kaufwert, zu dem die Aktien eingebucht sind"
+                  {...sh}
+                />
+                <SortTh
+                  label="Ø Kaufwert / pro Aktie"
+                  column="kaufwert"
+                  align="right"
+                  first="desc"
+                  hint="Einstand der offenen Aktien-Lots (FIFO) und je Aktie. Optionsprämien sind nicht eingerechnet."
+                  {...sh}
+                />
+                <SortTh
+                  label="Trades"
+                  column="trades"
+                  align="right"
+                  first="desc"
+                  hint="Anzahl Orders der Kampagne; Teilausführungen zählen einmal"
+                  {...sh}
+                />
+                <SortTh
+                  label="Σ Cashflow / Optionen / Aktien"
+                  column="cashflow"
+                  align="right"
+                  first="desc"
+                  hint="Summe aller Zu- und Abflüsse der Kampagne nach Gebühren, aufgeteilt in Optionen und Aktien"
+                  {...sh}
+                />
+                <SortTh
+                  label="aktueller Aktienwert / pro Stück"
+                  column="wert"
+                  align="right"
+                  first="desc"
+                  hint="Marktwert der Aktien und Kurs laut letztem IBKR-Positionsbericht"
+                  {...sh}
+                />
+                <SortTh
+                  label="Profit"
+                  column="profit"
+                  align="right"
+                  first="desc"
+                  hint="Σ Cashflow + Marktwert der offenen Bestände; Prozent bezogen auf investiertes plus gebundenes Kapital"
+                  {...sh}
+                />
+                <SortTh
+                  label="zusätzlicher Kapitalbedarf"
+                  column="kapitalbedarf"
+                  align="right"
+                  first="desc"
+                  hint="Strike × Multiplikator × Kontrakte ungedeckter Short-Optionen (gebundenes Kapital)"
+                  {...sh}
+                />
+                <SortTh
+                  label="Σ aktuell investiert / Long / Short"
+                  column="investiert"
+                  align="right"
+                  first="desc"
+                  hint="Kaufwert der offenen Aktien- und Optionspakete; frühere Gewinne und Verluste sind nicht eingerechnet"
+                  {...sh}
+                />
+                <SortTh
+                  label="Risikoklasse"
+                  column="risiko"
+                  align="center"
+                  hint="Risikoeinstufung des Basiswerts, gilt für alle Depots"
+                  {...sh}
+                />
+                <SortTh
+                  label="Branche"
+                  column="branche"
+                  align="center"
+                  hint="Sektor bzw. Branche des Basiswerts, gilt für alle Depots"
+                  {...sh}
+                />
+                <HintTh
+                  label="Optionsstatistik"
+                  hint="Beendete Optionen je Art (-P verkaufte Puts, -C verkaufte Calls, +P/+C gekaufte): Anteil verfallen (grün), zugeteilt bzw. ausgeübt (rot), geschlossen (grau)"
+                />
               </tr>
-            ) : (
-              rows
-            )}
-          </tbody>
-          {rows.length > 0 ? (
-            <tfoot>
-              <tr className="border-t-2 border-border font-semibold">
-                <td className={td}>Summe</td>
-                <td className={td}>
-                  <span className="inline-flex gap-1">
-                    {!sum.stock.isZero() ? (
-                      <QuantityPill quantity={sum.stock} putCall={null} />
-                    ) : null}
-                    {!sum.calls.isZero() ? <QuantityPill quantity={sum.calls} putCall="C" /> : null}
-                    {!sum.puts.isZero() ? <QuantityPill quantity={sum.puts} putCall="P" /> : null}
-                  </span>
-                </td>
-                <td colSpan={3} />
-                <td className={`${td} text-right`}>
-                  <Amount value={sum.stockCost} currency={ccy} converted />
-                </td>
-                <td className={`${td} text-right`}>{sum.orders}</td>
-                <td className={`${td} text-right`}>
-                  <Amount value={sum.cash} currency={ccy} converted /> /{" "}
-                  <Amount value={sum.cashOpt} currency={ccy} converted /> /{" "}
-                  <Amount value={sum.cashStk} currency={ccy} converted />
-                </td>
-                <td className={`${td} text-right`}>
-                  <Amount value={sum.stockValue} currency={ccy} converted />
-                </td>
-                <td className={`${td} text-right`}>
-                  <Amount value={sum.profit} currency={ccy} converted />
-                </td>
-                <td className={`${td} text-right`}>
-                  <Amount value={sum.bound} currency={ccy} digits={0} converted />
-                </td>
-                <td className={`${td} text-right`}>
-                  <Amount value={sum.long.plus(sum.short)} currency={ccy} converted /> /{" "}
-                  <Amount value={sum.long} currency={ccy} converted /> /{" "}
-                  <Amount value={sum.short} currency={ccy} converted />
-                </td>
-                <td colSpan={2} />
-                <td className={td}>
-                  <OptionStatsBadges
-                    stats={mergeOptionStats(campaigns.map((c) => c.optionStats))}
-                  />
-                </td>
-              </tr>
-            </tfoot>
-          ) : null}
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={16} className={`${td} py-4 text-center text-muted`}>
+                    Keine offenen Positionen.
+                  </td>
+                </tr>
+              ) : (
+                rows
+              )}
+            </tbody>
+            {rows.length > 0 ? (
+              <tfoot>
+                <tr className="border-t-2 border-border font-semibold">
+                  <td className={td} />
+                  <td className={td}>
+                    <SelectionLabel />
+                  </td>
+                  <td className={td}>
+                    <span className="inline-flex gap-1">
+                      <SelectedSum column="stock" format={{ kind: "quantity", putCall: null }}>
+                        {!sum.stock.isZero() ? (
+                          <QuantityPill quantity={sum.stock} putCall={null} />
+                        ) : null}
+                      </SelectedSum>
+                      <SelectedSum column="calls" format={{ kind: "quantity", putCall: "C" }}>
+                        {!sum.calls.isZero() ? (
+                          <QuantityPill quantity={sum.calls} putCall="C" />
+                        ) : null}
+                      </SelectedSum>
+                      <SelectedSum column="puts" format={{ kind: "quantity", putCall: "P" }}>
+                        {!sum.puts.isZero() ? (
+                          <QuantityPill quantity={sum.puts} putCall="P" />
+                        ) : null}
+                      </SelectedSum>
+                    </span>
+                  </td>
+                  <td colSpan={3} />
+                  <td className={`${td} text-right`}>
+                    <SelectedSum column="stockCost" format={money}>
+                      <Amount value={sum.stockCost} currency={ccy} converted />
+                    </SelectedSum>
+                  </td>
+                  <td className={`${td} text-right`}>
+                    <SelectedSum column="orders" format={{ kind: "count" }}>
+                      {sum.orders}
+                    </SelectedSum>
+                  </td>
+                  <td className={`${td} text-right`}>
+                    <SelectedSum column="cash" format={money}>
+                      <Amount value={sum.cash} currency={ccy} converted />
+                    </SelectedSum>{" "}
+                    /{" "}
+                    <SelectedSum column="cashOpt" format={money}>
+                      <Amount value={sum.cashOpt} currency={ccy} converted />
+                    </SelectedSum>{" "}
+                    /{" "}
+                    <SelectedSum column="cashStk" format={money}>
+                      <Amount value={sum.cashStk} currency={ccy} converted />
+                    </SelectedSum>
+                  </td>
+                  <td className={`${td} text-right`}>
+                    <SelectedSum column="stockValue" format={money}>
+                      <Amount value={sum.stockValue} currency={ccy} converted />
+                    </SelectedSum>
+                  </td>
+                  <td className={`${td} text-right`}>
+                    <SelectedSum column="profit" format={money}>
+                      <Amount value={sum.profit} currency={ccy} converted />
+                    </SelectedSum>
+                  </td>
+                  <td className={`${td} text-right`}>
+                    <SelectedSum column="bound" format={{ ...money, digits: 0 }}>
+                      <Amount value={sum.bound} currency={ccy} digits={0} converted />
+                    </SelectedSum>
+                  </td>
+                  <td className={`${td} text-right`}>
+                    <SelectedSum column="invested" format={money}>
+                      <Amount value={sum.long.plus(sum.short)} currency={ccy} converted />
+                    </SelectedSum>{" "}
+                    /{" "}
+                    <SelectedSum column="long" format={money}>
+                      <Amount value={sum.long} currency={ccy} converted />
+                    </SelectedSum>{" "}
+                    /{" "}
+                    <SelectedSum column="short" format={money}>
+                      <Amount value={sum.short} currency={ccy} converted />
+                    </SelectedSum>
+                  </td>
+                  <td colSpan={2} />
+                  <td className={td}>
+                    <SelectedSum column="" format={{ kind: "hidden" }}>
+                      <OptionStatsBadges
+                        stats={mergeOptionStats(campaigns.map((c) => c.optionStats))}
+                      />
+                    </SelectedSum>
+                  </td>
+                </tr>
+              </tfoot>
+            ) : null}
+          </table>
+        </div>
+      </SelectionProvider>
 
       <div className="mt-6 mb-2 flex items-center gap-3">
         <h2 className="font-display text-sm font-semibold">kürzliche Trades</h2>
@@ -479,7 +632,7 @@ export default async function OpenPositionsPage({
             <Link
               key={d}
               href={`/positionen?${new URLSearchParams(
-                Object.entries({ ...filters, tage: String(d) }).filter(([, v]) => v),
+                Object.entries({ ...pageParams, tage: String(d) }).filter(([, v]) => v),
               ).toString()}`}
               aria-current={d === days ? "true" : undefined}
               className={`rounded border px-2 py-1 ${d === days ? "border-gold bg-raised text-ink" : "border-transparent text-muted hover:text-ink"}`}
@@ -489,7 +642,13 @@ export default async function OpenPositionsPage({
           ))}
         </nav>
       </div>
-      <OrderTable orders={recent} portfolio={p} today={t} journal={journal} />
+      <OrderTable
+        orders={applySort(recent, recentSort, orderCols)}
+        portfolio={p}
+        today={t}
+        journal={journal}
+        sort={{ state: recentSort, param: "tsort", params: pageParams }}
+      />
       <Link
         href="/trades"
         className="mt-2 inline-block text-xs font-semibold text-gold-text hover:text-gold"

@@ -29,6 +29,13 @@
       "when": 1797774550196,
       "tag": "0003_journal",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797862109437,
+      "tag": "0004_campaign_start",
+      "breakpoints": true
     }
   ]
 }

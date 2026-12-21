@@ -104,3 +104,52 @@ export async function savePositionNote(input: {
   revalidatePath("/", "layout");
   return { ok: true };
 }
+
+/**
+ * Setzt bzw. entfernt einen manuellen Kampagnenanfang ("Hier neue Position
+ * beginnen") an der ersten Ausführung einer Order. Die abgeleiteten Tabellen
+ * des Depots werden verworfen; der Worker rechnet sie beim nächsten Lauf neu,
+ * die Oberfläche rechnet sofort.
+ */
+export async function setCampaignStart(input: {
+  ibkrAccountId: string;
+  executionKey: string;
+  start: boolean;
+}): Promise<SaveResult> {
+  const session = await requireUser();
+  const executionKey = cleanText(input.executionKey, LIMITS.key);
+  if (!executionKey || typeof input.ibkrAccountId !== "string") {
+    return { ok: false, error: "Ungültig." };
+  }
+  const [account] = await db
+    .select({ id: schema.brokerAccount.id })
+    .from(schema.brokerAccount)
+    .where(
+      and(
+        eq(schema.brokerAccount.userId, session.user.id),
+        eq(schema.brokerAccount.ibkrAccountId, input.ibkrAccountId),
+      ),
+    );
+  if (!account) return { ok: false, error: "Depot nicht gefunden." };
+  await db.transaction(async (tx) => {
+    if (input.start) {
+      await tx
+        .insert(schema.campaignStart)
+        .values({ accountId: account.id, ibkrKey: executionKey })
+        .onConflictDoNothing();
+    } else {
+      await tx
+        .delete(schema.campaignStart)
+        .where(
+          and(
+            eq(schema.campaignStart.accountId, account.id),
+            eq(schema.campaignStart.ibkrKey, executionKey),
+          ),
+        );
+    }
+    // Ohne Abgleich-Zeile rechnet der Worker das Depot beim nächsten Lauf neu.
+    await tx.delete(schema.accountCheck).where(eq(schema.accountCheck.accountId, account.id));
+  });
+  revalidatePath("/", "layout");
+  return { ok: true };
+}

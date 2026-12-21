@@ -83,6 +83,8 @@ test("Depot, Positionen, Trades und Bar mit importierten Daten", async ({ page }
   await expect(page.getByTestId("kpi-strip").first()).toBeVisible();
   await expect(page.getByTestId("capital-overview")).toContainText("Gebundenes Kapital");
   await expect(page.getByText("Hebel", { exact: true }).first()).toBeVisible();
+  await expect(page.getByTestId("hint").first()).toBeVisible();
+  await expect(page.getByTestId("leverage-advice")).toBeVisible();
   await shot(page, "depot-uebersicht");
 
   // Depot wählen: das Wheel-Depot hat RUT und ABC.
@@ -122,6 +124,50 @@ test("Depot, Positionen, Trades und Bar mit importierten Daten", async ({ page }
     open.locator("tr", { hasText: "RUT" }).first().getByTestId("riskClass-button"),
   ).toHaveText("Index");
   await shot(page, "positionen-offen");
+
+  // Sortieren per Spaltenkopf und Summe der gewählten Zeilen
+  await open.getByTestId("sort-profit").click();
+  await expect(page).toHaveURL(/sort=-profit/);
+  await expect(open.locator("th[aria-sort]")).toHaveAttribute("aria-sort", "descending");
+  await open.getByTestId("sort-symbol").click();
+  await expect(page).toHaveURL(/sort=symbol/);
+  await expect(open.locator("th[aria-sort]")).toHaveAttribute("aria-sort", "ascending");
+  await open.getByLabel("RUT auswählen").check();
+  await expect(open.locator("tfoot")).toContainText("1 gewählt");
+  await shot(page, "positionen-auswahl");
+  await open.getByTestId("selection-count").click();
+  await expect(open.locator("tfoot")).not.toContainText("gewählt");
+
+  // Detailseite mit laufenden Summen; Kampagne manuell teilen und wieder zusammenführen
+  await page.goto("/positionen/abgeschlossen");
+  await page.getByTestId("closed-positions").getByRole("link", { name: "XYZ" }).first().click();
+  await expect(page.getByTestId("position-symbol")).toHaveText("XYZ");
+  const campaigns = page.getByTestId("campaign");
+  const before = await campaigns.count();
+  const callRow = page
+    .getByTestId("campaign-orders")
+    .locator("tbody tr", { hasText: "24.2.'25" })
+    .first();
+  await expect(callRow).toContainText("$91,72");
+  await shot(page, "position-detail");
+  await callRow.getByTestId("order-menu").click();
+  await page.getByTestId("campaign-start").click();
+  await expect(campaigns).toHaveCount(before + 1);
+  await expect(page.getByText("neu begonnen")).toBeVisible();
+  // Effektiver Einstand beginnt neu: (9.500 − 118,95) / 100
+  await expect(
+    page.getByTestId("campaign-orders").locator("tbody tr", { hasText: "24.2.'25" }).first(),
+  ).toContainText("$93,81");
+  await shot(page, "position-detail-geteilt");
+  await page
+    .getByTestId("campaign-orders")
+    .locator("tbody tr", { hasText: "24.2.'25" })
+    .first()
+    .getByTestId("order-menu")
+    .click();
+  await page.getByTestId("campaign-join").click();
+  await expect(campaigns).toHaveCount(before);
+  await page.goto("/positionen");
 
   // Filter nach Risikoklasse
   await page.getByLabel("Filter Risikoklasse").selectOption("Index");

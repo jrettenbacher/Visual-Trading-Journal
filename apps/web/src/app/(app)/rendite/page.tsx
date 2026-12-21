@@ -1,6 +1,7 @@
 import { type Grouping, performanceByPeriod, periodReport } from "@vtj/core";
 import Link from "next/link";
 import { KpiStrip } from "@/components/kpi-strip";
+import { HintTh } from "@/components/sort-header";
 import { TimeChart, type TimePoint } from "@/components/time-chart";
 import {
   Amount,
@@ -99,7 +100,10 @@ export default async function PerformancePage({
         <KpiStrip portfolio={p} size="md" />
       </div>
       <div className="mb-4 grid gap-4 xl:grid-cols-2">
-        <Panel title="Depotwert (NLV)">
+        <Panel
+          title="Depotwert (NLV)"
+          hint="Depotwert laut IBKR (Net Liquidation Value) am Ende jedes Tages bzw. Zeitraums."
+        >
           <TimeChart
             points={navPoints}
             kind="line"
@@ -111,7 +115,10 @@ export default async function PerformancePage({
             Ein- und Auszahlungen
           </p>
         </Panel>
-        <Panel title="Änderung ohne Ein- und Auszahlungen">
+        <Panel
+          title="Änderung ohne Ein- und Auszahlungen"
+          hint="Ergebnis je Zeitraum: Änderung des Depotwerts abzüglich Ein- und Auszahlungen."
+        >
           <TimeChart
             points={barPoints}
             kind="bar"
@@ -126,25 +133,53 @@ export default async function PerformancePage({
             <tr>
               <th className={th}>Datum</th>
               <th className={thr}>Depotwert (NLV)</th>
-              <th className={thr}>Rendite (TWR)</th>
+              <HintTh
+                align="right"
+                label="Rendite (TWR)"
+                hint="Zeitgewichtete Rendite: Tagesrenditen ohne Ein- und Auszahlungen, verkettet über den Zeitraum."
+              />
               <th className={thr}>Trades</th>
-              <th className={thr}>Änderung Depotwert</th>
-              <th className={thr}>Änderung ohne Ein-/Auszahlungen</th>
-              <th className={thr}>Cashflow Optionen / Rendite Depotwert</th>
+              <HintTh
+                align="right"
+                label="Änderung Depotwert"
+                hint="NLV am Ende minus NLV am Anfang des Zeitraums, einschließlich Ein- und Auszahlungen."
+              />
+              <HintTh
+                align="right"
+                label="Änderung ohne Ein-/Auszahlungen"
+                hint="Änderung des Depotwerts abzüglich Ein- und Auszahlungen sowie Transfers, also das Ergebnis aus dem Handel."
+              />
+              <HintTh
+                align="right"
+                label="Cashflow Optionen / Rendite Depotwert"
+                hint="Netto-Prämien aller Optionsgeschäfte nach Gebühren im Zeitraum, dazu ihr Anteil am Depotwert zu Beginn."
+              />
               <th className={thr}>Cashflow PUTs</th>
               <th className={thr}>Cashflow CALLs</th>
               <th className={thr}>gekaufte Optionen</th>
               <th className={thr}>verkaufte Optionen</th>
               <th className={thr}>Cashflow Aktien</th>
-              <th className={thr}>Cashflow Andere</th>
+              <HintTh
+                align="right"
+                label="Cashflow Andere"
+                hint="Cashflow aus Geschäften, die weder Aktien noch Optionen sind (z. B. Futures)."
+              />
               <th className={thr}>Cashflow Summe</th>
-              <th className={thr}>Realisiert Summe (FIFO)</th>
+              <HintTh
+                align="right"
+                label="Realisiert Summe (FIFO)"
+                hint="Realisierte Gewinne und Verluste nach FIFO aus allen Schließungen im Zeitraum."
+              />
               <th className={thr}>Realisiert Optionen</th>
               <th className={thr}>Realisiert Aktien</th>
               <th className={thr}>Realisiert Andere</th>
               <th className={thr}>Dividenden</th>
               <th className={thr}>Steuern</th>
-              <th className={thr}>Gebühren / pro Trade</th>
+              <HintTh
+                align="right"
+                label="Gebühren / pro Trade"
+                hint="Summe der Gebühren und Durchschnitt je Trade (Order)."
+              />
               <th className={thr}>Zinszahlungen</th>
               <th className={thr}>Zinsgutschriften</th>
               <th className={thr}>Einzahlungen</th>

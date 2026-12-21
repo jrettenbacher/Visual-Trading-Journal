@@ -2,6 +2,7 @@ import { type Campaign, Decimal, isOption, type OptionKindStats, type OrderRow }
 import { todayInBerlin } from "@vtj/flex";
 import type { OptionStat } from "@/components/ui";
 import { fmtNumber } from "./format";
+import type { Portfolio } from "./portfolio";
 
 export const ZERO = new Decimal(0);
 
@@ -69,4 +70,45 @@ export function instrumentLabel(o: Pick<OrderRow, "instrument">): string {
   if (!isOption(i)) return i.symbol;
   const under = i.underlyingSymbol ?? i.symbol.split(/\s+/)[0] ?? i.symbol;
   return `${under}: ${i.strike ? fmtNumber(i.strike, i.strike.isInteger() ? 0 : 2) : "?"} ${i.putCall ?? ""}`;
+}
+
+export interface Mark {
+  /** Kurs je Stück der Aktie. */
+  price: Decimal;
+  /** Marktwert der Aktienposition. */
+  value: Decimal;
+}
+
+const marksCache = new WeakMap<Portfolio["input"], Map<string, Mark>>();
+
+/** Kurse aus dem jeweils letzten Positionsbericht je Depot, Schlüssel `Konto|conid`. */
+export function marks(p: Pick<Portfolio, "input">): Map<string, Mark> {
+  const cached = marksCache.get(p.input);
+  if (cached) return cached;
+  const latest = new Map<string, string>();
+  for (const op of p.input.openPositions) {
+    const cur = latest.get(op.accountId);
+    if (!cur || op.reportDate > cur) latest.set(op.accountId, op.reportDate);
+  }
+  const out = new Map<string, Mark>();
+  for (const op of p.input.openPositions) {
+    if (latest.get(op.accountId) !== op.reportDate || !op.markPrice) continue;
+    out.set(`${op.accountId}|${op.instrument.conid}`, {
+      price: op.markPrice,
+      value: op.positionValue ?? op.markPrice.times(op.quantity),
+    });
+  }
+  marksCache.set(p.input, out);
+  return out;
+}
+
+/** Kurs der Aktie einer offenen Kampagne, falls berichtet. */
+export function markOf(p: Pick<Portfolio, "input">, c: Pick<Campaign, "accountId" | "legs">) {
+  const stockLeg = c.legs.find((l) => l.instrument.putCall == null);
+  return stockLeg ? marks(p).get(`${c.accountId}|${stockLeg.instrument.conid}`) : undefined;
+}
+
+/** Detailseite einer Position (alle Kampagnen eines Basiswerts). */
+export function positionHref(underlyingKey: string): string {
+  return `/positionen/${encodeURIComponent(underlyingKey)}`;
 }
