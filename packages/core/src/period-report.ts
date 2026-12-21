@@ -38,7 +38,19 @@ export interface PeriodReportRow extends PerformanceRow {
   };
   /** Cashflow Optionen / NLV zu Beginn des Zeitraums. */
   optionYield: Decimal | null;
-  realized: { options: Decimal; stocks: Decimal; other: Decimal; total: Decimal };
+  /**
+   * Realisiert nach FIFO. Optionen, Aktien und Andere mit dem Kurs des
+   * Schließungstags; `currency` ist der Rest bis zum Ergebnis in Basiswährung
+   * (implizite Währungsumwandlungen: der Einstand wurde zum Kurs der Eröffnung
+   * umgerechnet). Summe = Optionen + Aktien + Währung + Andere.
+   */
+  realized: {
+    options: Decimal;
+    stocks: Decimal;
+    currency: Decimal;
+    other: Decimal;
+    total: Decimal;
+  };
   dividends: Decimal;
   taxes: Decimal;
   /** Kommissionen aus Trades plus Gebühren aus Cash Transactions (negativ). */
@@ -71,7 +83,7 @@ function emptyRow(p: PerformanceRow): PeriodReportRow {
       total: ZERO,
     },
     optionYield: null,
-    realized: { options: ZERO, stocks: ZERO, other: ZERO, total: ZERO },
+    realized: { options: ZERO, stocks: ZERO, currency: ZERO, other: ZERO, total: ZERO },
     dividends: ZERO,
     taxes: ZERO,
     fees: ZERO,
@@ -153,20 +165,30 @@ export function periodReport(params: {
     r.cashflow.total = r.cashflow.total.plus(net);
   }
 
-  // Realisiert (FIFO), mit dem Kurs des Schließungstags.
+  // Realisiert (FIFO): Ergebnis in Handelswährung mit dem Kurs des
+  // Schließungstags, dazu der Währungsanteil bis zum Ergebnis in Basiswährung.
   for (const c of fifo.closings) {
     if (!ids.has(c.accountId)) continue;
     const r = rowFor(c.closeDate);
     const b = ctx.baseCurrency.get(c.accountId);
-    const v =
-      b === ctx.currency
+    const local = toDisplay(
+      ctx,
+      c.realized,
+      c.instrument.currency,
+      c.closeDate,
+      base(c.accountId, c.fxRateToBase),
+    );
+    const total = !b
+      ? local
+      : b === ctx.currency
         ? c.realizedBase
-        : toDisplay(ctx, c.realized, c.instrument.currency, c.closeDate);
-    if (isOption(c.instrument)) r.realized.options = r.realized.options.plus(v);
+        : ctx.fx.apply(c.realizedBase, b, ctx.currency, c.closeDate);
+    if (isOption(c.instrument)) r.realized.options = r.realized.options.plus(local);
     else if (c.instrument.assetCategory === "STK" || c.instrument.assetCategory === "ETF")
-      r.realized.stocks = r.realized.stocks.plus(v);
-    else r.realized.other = r.realized.other.plus(v);
-    r.realized.total = r.realized.total.plus(v);
+      r.realized.stocks = r.realized.stocks.plus(local);
+    else r.realized.other = r.realized.other.plus(local);
+    r.realized.currency = r.realized.currency.plus(total.minus(local));
+    r.realized.total = r.realized.total.plus(total);
   }
 
   // Erträge und Kosten aus Cash Transactions.

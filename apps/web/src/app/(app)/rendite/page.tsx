@@ -84,7 +84,7 @@ export default async function PerformancePage({
   return (
     <>
       {tabs}
-      <div className="mb-3 flex items-end gap-6">
+      <div className="mb-3 flex flex-wrap items-end gap-6">
         <nav aria-label="Gruppierung" className="flex gap-1 text-xs">
           {GROUPINGS.map((x) => (
             <Link
@@ -97,9 +97,11 @@ export default async function PerformancePage({
             </Link>
           ))}
         </nav>
-        <KpiStrip portfolio={p} size="md" />
+        <div className="hidden md:block">
+          <KpiStrip portfolio={p} size="md" />
+        </div>
       </div>
-      <div className="mb-4 grid gap-4 xl:grid-cols-2">
+      <div className="mb-4 grid gap-4 xl:grid-cols-2 [&>*]:min-w-0">
         <Panel
           title="Depotwert (NLV)"
           hint="Depotwert laut IBKR (Net Liquidation Value) am Ende jedes Tages bzw. Zeitraums."
@@ -168,10 +170,15 @@ export default async function PerformancePage({
               <HintTh
                 align="right"
                 label="Realisiert Summe (FIFO)"
-                hint="Realisierte Gewinne und Verluste nach FIFO aus allen Schließungen im Zeitraum."
+                hint="Realisierte Gewinne und Verluste nach FIFO aus allen Schließungen im Zeitraum, in Basiswährung."
               />
               <th className={thr}>Realisiert Optionen</th>
               <th className={thr}>Realisiert Aktien</th>
+              <HintTh
+                align="right"
+                label="Implizite Währungsumwandlungen"
+                hint="Bei Geschäften in Fremdwährung rechnet IBKR den Einstand zum Kurs der Eröffnung und den Erlös zum Kurs der Schließung in die Basiswährung um, auch wenn genug Bargeld in der Fremdwährung da ist. Die Differenz ist ein Währungsgewinn bzw. -verlust, der im Konto nicht sichtbar ist, aber im realisierten Ergebnis steckt. Realisiert Summe = Optionen + Aktien + Währung + Andere."
+              />
               <th className={thr}>Realisiert Andere</th>
               <th className={thr}>Dividenden</th>
               <th className={thr}>Steuern</th>
@@ -232,6 +239,7 @@ export default async function PerformancePage({
                   <td className={tdr}>{a(r.realized.total)}</td>
                   <td className={tdr}>{a(r.realized.options)}</td>
                   <td className={tdr}>{a(r.realized.stocks)}</td>
+                  <td className={tdr}>{a(r.realized.currency)}</td>
                   <td className={tdr}>{a(r.realized.other)}</td>
                   <td className={tdr}>{a(r.dividends)}</td>
                   <td className={tdr}>{a(r.taxes)}</td>

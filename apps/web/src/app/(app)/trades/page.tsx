@@ -3,7 +3,7 @@ import { OrderTable } from "@/components/order-table";
 import { EmptyState, ExportLink, Pagination, pageParams, str } from "@/components/ui";
 import { MOOD_FILTERS } from "@/lib/journal";
 import { loadJournal } from "@/lib/journal-db";
-import { COMMENT_FILTERS, filterOrders } from "@/lib/journal-views";
+import { COMMENT_FILTERS, filterTradeItems, KIND_FILTERS } from "@/lib/journal-views";
 import { getPortfolio } from "@/lib/portfolio";
 import { requireUser } from "@/lib/session";
 import { applySort, ORDER_DEFAULT, orderColumns, parseSort } from "@/lib/sorting";
@@ -18,19 +18,30 @@ export default async function TradesPage({
 }) {
   const session = await requireUser();
   const sp = await searchParams;
-  const filters = { q: str(sp.q), stimmung: str(sp.stimmung), kommentar: str(sp.kommentar) };
+  const filters = {
+    q: str(sp.q),
+    stimmung: str(sp.stimmung),
+    kommentar: str(sp.kommentar),
+    art: str(sp.art),
+  };
   const { page, size } = pageParams(sp, 50);
   const [p, journal] = await Promise.all([
     getPortfolio(session.user.id),
     loadJournal(session.user.id),
   ]);
   const header = (
-    <div className="mb-3 flex items-center justify-between gap-4">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-4">
       <h1 className="font-display text-lg font-semibold">Trades</h1>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <FilterBar
           q={filters.q}
           selects={[
+            {
+              name: "art",
+              label: "Art",
+              value: filters.art,
+              options: KIND_FILTERS,
+            },
             {
               name: "stimmung",
               label: "Stimmung",
@@ -59,7 +70,7 @@ export default async function TradesPage({
   }
   const columns = orderColumns(p, journal);
   const sort = parseSort(str(sp.sort), columns, ORDER_DEFAULT);
-  const orders = applySort(filterOrders(p, journal, filters), sort, columns);
+  const orders = applySort(filterTradeItems(p, journal, filters), sort, columns);
   const pageRows = orders.slice((page - 1) * size, page * size);
   const params = { ...filters, sort: str(sp.sort), size: str(sp.size) };
   return (

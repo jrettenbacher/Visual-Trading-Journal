@@ -324,9 +324,11 @@ export default async function OpenPositionsPage({
   return (
     <>
       <Tabs items={POSITION_TABS} active="/positionen" />
-      <div className="mb-3 flex items-end justify-between gap-4">
-        <KpiStrip portfolio={p} size="md" />
-        <div className="flex items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-4">
+        <div className="hidden md:block">
+          <KpiStrip portfolio={p} size="md" />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           <FilterBar
             q={q}
             hidden={{ tage: str(sp.tage) }}

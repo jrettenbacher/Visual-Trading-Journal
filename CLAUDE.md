@@ -116,4 +116,7 @@ Workspace-Pakete werden nicht gebaut, sondern als TypeScript-Quellen importiert
 - Menü "Ansicht" in der Kopfzeile (`components/view-menu.tsx`): Thema Dunkel/Hell/Automatisch
   und "Beträge verstecken" (Cookies, `getViewPrefs()`); Geldbeträge tragen die Klasse `amount`,
   damit das Verstecken greift (`<Amount>` macht das selbst).
+- Schmale Bildschirme (< md): linke Navigation weg, `MobileNav` am unteren Rand; Tabellen
+  scrollen in `overflow-x-auto`, keine Seite darf breiter als der Bildschirm sein (E2E prüft das).
+- Trade-Liste enthält Dividenden (`lib/dividends.ts`, `TradeItem`), Journal über die Bar-Buchung.
 - Deutsche Texte.

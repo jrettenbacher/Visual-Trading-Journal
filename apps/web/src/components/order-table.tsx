@@ -7,6 +7,7 @@ import {
   underlyingKey,
 } from "@vtj/core";
 import Link from "next/link";
+import { type DividendRow, isDividend, type TradeItem } from "@/lib/dividends";
 import { fmtExpiry, fmtNumber, fmtQuantity, fmtRelativeDate, fmtTime } from "@/lib/format";
 import { orderRefKey } from "@/lib/journal";
 import { EMPTY_TRADE, type Journal, noteKey } from "@/lib/journal-db";
@@ -47,7 +48,7 @@ export interface CampaignStartOption {
 
 const HINTS = {
   aktion:
-    "Buy/Sell mit ↗ eröffnend, ↘ schließend, ↕ beides; ⑂ Teilausführungen (aufklappbar). Verfallen, Zugeteilt und Ausgeübt sind Buchungen von IBKR.",
+    "Buy/Sell mit ↗ eröffnend, ↘ schließend, ↕ beides; ⑂ Teilausführungen (aufklappbar). Verfallen, Zugeteilt und Ausgeübt sind Buchungen von IBKR. Dividenden: Cashflow netto, Quellensteuer unter Gebühren.",
   cashflow: "Netto-Zu- bzw. -Abfluss der Order nach Gebühren in Handelswährung",
   gebuehren: "Gebühren der Order und je Aktie (Gebühren / (Kontrakte × Multiplikator))",
   rendite:
@@ -150,7 +151,8 @@ export function OrderTable({
   startMenu,
   testId = "order-table",
 }: {
-  orders: OrderRow[];
+  /** Orders, auf der Seite Trades auch Dividenden. */
+  orders: readonly TradeItem[];
   portfolio: Portfolio;
   today: string;
   journal: Journal;
@@ -171,6 +173,25 @@ export function OrderTable({
   let moodCount = 0;
   const values: Record<string, RowValues> = {};
   for (const o of orders) {
+    if (isDividend(o)) {
+      const mood = journal.trades.get(noteKey("cash", o.refKey))?.mood;
+      if (mood != null) {
+        moodSum += mood;
+        moodCount++;
+      }
+      const c = convertSafe(portfolio, o.netCash, o.currency, o.date);
+      const t = convertSafe(portfolio, o.tax, o.currency, o.date);
+      values[o.key] = {
+        cash: c?.toString() ?? null,
+        fees: t?.toString() ?? null,
+        realized: "0",
+        mood: mood == null ? null : String(mood),
+      };
+      if (c == null || t == null) incomplete = true;
+      sumCash = sumCash.plus(c ?? ZERO);
+      sumFees = sumFees.plus(t ?? ZERO);
+      continue;
+    }
     const mood = journal.trades.get(noteKey("order", orderRefKey(o)))?.mood;
     if (mood != null) {
       moodSum += mood;
@@ -271,6 +292,18 @@ export function OrderTable({
               </tr>
             ) : null}
             {orders.map((o) => {
+              if (isDividend(o)) {
+                return (
+                  <DividendTableRow
+                    key={o.key}
+                    d={o}
+                    today={today}
+                    journal={journal}
+                    running={!!running}
+                    startMenu={!!startMenu}
+                  />
+                );
+              }
               const ccyT = o.instrument.currency;
               const noCash = o.netCash.isZero();
               const muted = noCash && isOption(o.instrument);
@@ -482,5 +515,81 @@ export function OrderTable({
         </table>
       </div>
     </SelectionProvider>
+  );
+}
+
+/** Dividende in der Trade-Liste: Brutto, Quellensteuer als Gebühr, Netto als Cashflow. */
+function DividendTableRow({
+  d,
+  today,
+  journal,
+  running,
+  startMenu,
+}: {
+  d: DividendRow;
+  today: string;
+  journal: Journal;
+  running: boolean;
+  startMenu: boolean;
+}) {
+  const note = journal.trades.get(noteKey("cash", d.refKey)) ?? EMPTY_TRADE;
+  const dash = <span className="text-muted">-</span>;
+  return (
+    <ExpandableRows
+      className={rowClass}
+      details={null}
+      select={<RowSelect id={d.key} label={`Dividende ${d.symbol}`} />}
+      cells={
+        <>
+          <td className={td}>
+            <div className="flex items-center gap-2">
+              <InstrumentPill assetCategory="STK" putCall={null} />
+              {d.conid ? (
+                <Link href={positionHref(d.conid)} className="text-info hover:text-ink">
+                  {d.symbol}
+                </Link>
+              ) : (
+                <span>{d.symbol}</span>
+              )}
+            </div>
+          </td>
+          <td className={td}>
+            <div>{fmtRelativeDate(d.date, today)}</div>
+            <div className="text-[10px] text-muted">{fmtTime(d.dateTime)}</div>
+          </td>
+          <td className={td}>
+            <span className="inline-flex gap-1" title={d.description ?? undefined}>
+              <Pill className="bg-info/15 text-info">Dividende</Pill>
+            </span>
+          </td>
+          <td className={`${td} text-right`}>{dash}</td>
+          {running ? <td className={td} /> : null}
+          <td className={`${td} text-right`}>
+            <Amount value={d.netCash} currency={d.currency} dash />
+          </td>
+          <td className={`${td} text-right`}>
+            {d.tax.isZero() ? (
+              dash
+            ) : (
+              <span title="einbehaltene Quellensteuer">
+                <Amount value={d.tax} currency={d.currency} />
+              </span>
+            )}
+          </td>
+          <td className={`${td} text-right text-muted`} title="Brutto vor Quellensteuer">
+            brutto <Amount value={d.gross} currency={d.currency} colored={false} />
+          </td>
+          <td className={`${td} text-right`}>{dash}</td>
+          {running ? <td colSpan={3} /> : null}
+          <td className={`${td} text-center text-ink`}>
+            <MoodPicker kind="cash" refKey={d.refKey} initial={note.mood} />
+          </td>
+          <td className={`${td} text-ink`}>
+            <CommentField kind="cash" refKey={d.refKey} initial={note.comment} />
+          </td>
+          {startMenu ? <td className={td} /> : null}
+        </>
+      }
+    />
   );
 }

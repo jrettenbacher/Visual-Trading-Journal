@@ -1,4 +1,5 @@
-import { type Campaign, Decimal, type OrderRow } from "@vtj/core";
+import { type Campaign, Decimal } from "@vtj/core";
+import { isDividend, type TradeItem } from "./dividends";
 import { orderRefKey } from "./journal";
 import { EMPTY_TRADE, type Journal, noteKey } from "./journal-db";
 import type { filterCash } from "./journal-views";
@@ -109,18 +110,23 @@ export const CLOSED_POSITION_DEFAULT: SortState = { key: "cashflow", dir: "desc"
 
 // ---- Trades -------------------------------------------------------------
 
-export function orderColumns(p: Portfolio, journal: Journal): SortColumns<OrderRow> {
-  const note = (o: OrderRow) => journal.trades.get(noteKey("order", orderRefKey(o))) ?? EMPTY_TRADE;
-  const ccy = (o: OrderRow, v: Decimal | null) => conv(p, v, o.instrument.currency, o.date);
+/** Spalten der Trade-Liste; Dividendenzeilen sortieren mit, wo sie Werte haben. */
+export function orderColumns(p: Portfolio, journal: Journal): SortColumns<TradeItem> {
+  const note = (o: TradeItem) =>
+    (isDividend(o)
+      ? journal.trades.get(noteKey("cash", o.refKey))
+      : journal.trades.get(noteKey("order", orderRefKey(o)))) ?? EMPTY_TRADE;
+  const currency = (o: TradeItem) => (isDividend(o) ? o.currency : o.instrument.currency);
+  const ccy = (o: TradeItem, v: Decimal | null) => conv(p, v, currency(o), o.date);
   return {
-    symbol: (o) => instrumentLabel(o),
+    symbol: (o) => (isDividend(o) ? o.symbol : instrumentLabel(o)),
     datum: (o) => o.dateTime,
-    aktion: (o) => o.action,
-    anzahl: (o) => o.quantity,
+    aktion: (o) => (isDividend(o) ? "dividend" : o.action),
+    anzahl: (o) => (isDividend(o) ? null : o.quantity),
     cashflow: (o) => ccy(o, o.netCash),
-    gebuehren: (o) => ccy(o, o.commission),
-    rendite: (o) => o.yieldOnStrike,
-    realisiert: (o) => (o.realized.isZero() ? null : ccy(o, o.realized)),
+    gebuehren: (o) => (isDividend(o) ? null : ccy(o, o.commission)),
+    rendite: (o) => (isDividend(o) ? null : o.yieldOnStrike),
+    realisiert: (o) => (isDividend(o) || o.realized.isZero() ? null : ccy(o, o.realized)),
     stimmung: (o) => note(o).mood,
     kommentar: (o) => note(o).comment,
   };

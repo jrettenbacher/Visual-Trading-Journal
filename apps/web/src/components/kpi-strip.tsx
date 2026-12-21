@@ -52,7 +52,7 @@ export function KpiStrip({ portfolio, size = "sm" }: { portfolio: Portfolio; siz
     },
   ];
   return (
-    <dl className={`flex gap-5 ${text}`} data-testid="kpi-strip">
+    <dl className={`flex flex-wrap gap-x-5 gap-y-1 ${text}`} data-testid="kpi-strip">
       {items.map((i) => (
         <div key={i.label}>
           <dt className="text-muted">{i.label}</dt>

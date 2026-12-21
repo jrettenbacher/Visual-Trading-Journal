@@ -58,6 +58,8 @@ export interface Closing {
   proceeds: Decimal;
   realized: Decimal;
   realizedBase: Decimal;
+  /** Kurs zur Basiswährung am Schließungstag (1 bei Geschäften in Basiswährung). */
+  fxRateToBase: Decimal;
   outcome: CloseOutcome;
 }
 
@@ -218,6 +220,7 @@ export function runFifo(
           proceeds: proceedsPart,
           realized,
           realizedBase,
+          fxRateToBase: ev.fxRateToBase,
           outcome: ev.outcome,
         });
         effect.realized = effect.realized.plus(realized);
