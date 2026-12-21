@@ -31,12 +31,12 @@ const ASSET_LABEL: Record<AssetType, string> = {
 
 /** Farben wie die Typ-Badges: Aktien Silber, Calls Info-Blau, Puts Gold; Short kräftiger. */
 const ASSET_COLOR: Record<AssetType, string> = {
-  "asset-long": "#d4d5d8",
-  "asset-short": "#8e939a",
-  "+C": "#2d5f92",
-  "-C": IX.info,
-  "+P": "#9a7438",
-  "-P": IX.gold,
+  "asset-long": SERIES[2] ?? OTHER_COLOR,
+  "asset-short": SERIES[6] ?? OTHER_COLOR,
+  "+C": SERIES[4] ?? OTHER_COLOR,
+  "-C": SERIES[1] ?? OTHER_COLOR,
+  "+P": SERIES[5] ?? OTHER_COLOR,
+  "-P": SERIES[0] ?? OTHER_COLOR,
 };
 
 /** Hebel: bis 1 grün, bis 2 gelb, darüber rot (Annahme, bis Jörg eigene Schwellen festlegt). */

@@ -24,7 +24,7 @@ export function FilterBar({
 }) {
   const form = useRef<HTMLFormElement>(null);
   return (
-    <search>
+    <search className="print:hidden">
       <form ref={form} method="get" className="flex items-center gap-2">
         {Object.entries(hidden).map(([k, v]) =>
           v ? <input key={k} type="hidden" name={k} value={v} /> : null,

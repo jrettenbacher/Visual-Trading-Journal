@@ -196,4 +196,22 @@ test("Depot, Positionen, Trades und Bar mit importierten Daten", async ({ page }
   await page.getByRole("link", { name: "Bar", exact: true }).click();
   await expect(page.getByTestId("cash-table")).toBeVisible();
   await shot(page, "bar");
+
+  // Helles Thema: Umschalter in der Kopfzeile, bleibt nach dem Neuladen
+  await page.getByRole("button", { name: "Helles Thema" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await shot(page, "hell-depot");
+  await page.goto("/positionen");
+  await shot(page, "hell-positionen");
+  await page.goto("/trades");
+  await shot(page, "hell-trades");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByRole("navigation", { name: "Hauptnavigation" })).toBeHidden();
+  await page.goto("/rendite");
+  await shot(page, "druck-rendite");
+  await page.emulateMedia({ media: "screen" });
+  await page.getByRole("button", { name: "Dunkles Thema" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });

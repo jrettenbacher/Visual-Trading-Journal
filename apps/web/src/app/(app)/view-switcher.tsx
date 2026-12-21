@@ -70,7 +70,7 @@ export function ViewSwitcher({
             setNotice(await refreshView());
           })
         }
-        className={`text-base text-muted hover:text-ink disabled:opacity-50 ${pending ? "animate-spin" : ""}`}
+        className={`text-base text-muted hover:text-ink disabled:opacity-50 print:hidden ${pending ? "animate-spin" : ""}`}
       >
         ↻
       </button>

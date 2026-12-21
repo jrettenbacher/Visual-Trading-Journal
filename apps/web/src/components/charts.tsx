@@ -5,34 +5,26 @@
  */
 
 /**
- * Farben des ix-Designsystems für SVG-Attribute (dort greifen keine
- * CSS-Variablen). Werte wie in globals.css bzw. design/ix-investment-tokens.json.
+ * Farben des ix-Designsystems als CSS-Variablen (globals.css), damit
+ * Diagramme dem hellen Thema und der Druckansicht folgen. In SVG greifen
+ * Variablen nur über `style`, nicht über Attribute wie `fill="…"`.
  */
 export const IX = {
-  gold: "#c39754",
-  goldLight: "#e2c48a",
-  ink: "#efeff1",
-  muted: "#a3a3a5",
-  line: "#22364a",
-  lineStrong: "#3e5871",
-  surface: "#0f1b26",
-  positive: "#3fb27f",
-  negative: "#e0605a",
-  warning: "#e8a33d",
-  info: "#6fa3d8",
+  gold: "var(--color-gold)",
+  ink: "var(--color-ink)",
+  muted: "var(--color-muted)",
+  line: "var(--color-border)",
+  lineStrong: "var(--color-border-strong)",
+  surface: "var(--color-panel)",
+  positive: "var(--color-gain)",
+  negative: "var(--color-loss)",
+  warning: "var(--color-warning)",
+  info: "var(--color-info)",
 } as const;
 
 /** Reihenfolge der Diagrammfarben: Gold-, Info- und Silberstufen der Markenpalette. */
-export const SERIES = [
-  IX.gold, // gold-500
-  IX.info, // info
-  "#d4d5d8", // silver-200
-  "#ebd8b0", // gold-200
-  "#2d5f92", // info (hell)
-  "#9a7438", // gold-700
-  "#8e939a", // line-strong (hell)
-];
-export const OTHER_COLOR = "#5e636a"; // silver-600
+export const SERIES = [1, 2, 3, 4, 5, 6, 7].map((i) => `var(--color-series-${i})`);
+export const OTHER_COLOR = "var(--color-series-other)";
 
 export interface Slice {
   label: string;
@@ -74,7 +66,7 @@ export function Donut({ slices, empty = "Keine Daten" }: { slices: Slice[]; empt
             cy={size / 2}
             r={r}
             fill="none"
-            stroke={visible[0]?.color}
+            style={{ stroke: visible[0]?.color }}
             strokeWidth={stroke}
           >
             <title>{`${visible[0]?.label}: ${visible[0]?.display}`}</title>
@@ -90,7 +82,7 @@ export function Donut({ slices, empty = "Keine Daten" }: { slices: Slice[]; empt
                 key={s.label}
                 d={arc(size / 2, size / 2, r, from, to)}
                 fill="none"
-                stroke={s.color}
+                style={{ stroke: s.color }}
                 strokeWidth={stroke}
               >
                 <title>{`${s.label}: ${s.display} (${((s.value / total) * 100).toFixed(1).replace(".", ",")} %)`}</title>
@@ -165,7 +157,14 @@ export function Gauge({
         const d = arc(cx, cy, r, toAngle(from), toAngle(z.to));
         from = z.to;
         return (
-          <path key={z.to} d={d} fill="none" stroke={z.color} strokeWidth={10} opacity={0.8} />
+          <path
+            key={z.to}
+            d={d}
+            fill="none"
+            style={{ stroke: z.color }}
+            strokeWidth={10}
+            opacity={0.8}
+          />
         );
       })}
       {ticks.map((t) => {
@@ -188,12 +187,12 @@ export function Gauge({
           y1={cy}
           x2={cx + (r - 16) * Math.sin(toAngle(value))}
           y2={cy - (r - 16) * Math.cos(toAngle(value))}
-          stroke={IX.ink}
+          style={{ stroke: IX.ink }}
           strokeWidth={2}
           strokeLinecap="round"
         />
       ) : null}
-      <circle cx={cx} cy={cy} r={4} fill={IX.ink} />
+      <circle cx={cx} cy={cy} r={4} style={{ fill: IX.ink }} />
       <text x={cx} y={cy + 22} textAnchor="middle" className="fill-ink text-[13px]">
         {label}
       </text>
@@ -202,7 +201,7 @@ export function Gauge({
         y={cy + 42}
         textAnchor="middle"
         className="font-display text-[16px] font-semibold"
-        fill={zoneColor}
+        style={{ fill: zoneColor }}
       >
         {display}
       </text>

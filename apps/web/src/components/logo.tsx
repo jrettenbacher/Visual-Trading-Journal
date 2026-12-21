@@ -14,8 +14,8 @@ export function IxMark({ className = "h-8 w-auto" }: { className?: string }) {
     <svg viewBox="716 56 220 184" className={className} aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id={silver} x1="0" y1="77" x2="0" y2="233" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#FFFFFF" />
-          <stop offset="1" stopColor="#9EA1A6" />
+          <stop offset="0" style={{ stopColor: "var(--color-logo-hi)" }} />
+          <stop offset="1" style={{ stopColor: "var(--color-logo-lo)" }} />
         </linearGradient>
         <linearGradient
           id={silverGold}
@@ -25,8 +25,8 @@ export function IxMark({ className = "h-8 w-auto" }: { className?: string }) {
           y2="233"
           gradientUnits="userSpaceOnUse"
         >
-          <stop offset="0" stopColor="#FFFFFF" />
-          <stop offset=".45" stopColor="#C9C9C6" />
+          <stop offset="0" style={{ stopColor: "var(--color-logo-hi)" }} />
+          <stop offset=".45" style={{ stopColor: "var(--color-logo-mid)" }} />
           <stop offset="1" stopColor="#B88A45" />
         </linearGradient>
         <linearGradient id={gold} x1="761" y1="233" x2="929" y2="63" gradientUnits="userSpaceOnUse">
