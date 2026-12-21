@@ -57,7 +57,11 @@ export function KpiStrip({ portfolio, size = "sm" }: { portfolio: Portfolio; siz
         <div key={i.label}>
           <dt className="text-muted">{i.label}</dt>
           <dd>
-            {i.value ? <span className="mr-1 font-display font-semibold">{i.value} /</span> : null}
+            {i.value ? (
+              <span className="mr-1 font-display font-semibold">
+                <span className="amount">{i.value}</span> /
+              </span>
+            ) : null}
             {i.change}
           </dd>
         </div>

@@ -364,7 +364,9 @@ export default async function DepotPage() {
               <dd className="inline font-semibold">
                 <Amount value={o.free.amount} currency={ccy} converted />
               </dd>{" "}
-              <span className="text-muted">(von {fmtMoney(o.cash.amount, ccy)})</span>
+              <span className="text-muted">
+                (von <span className="amount">{fmtMoney(o.cash.amount, ccy)}</span>)
+              </span>
             </div>
             <div>
               <dt className="inline">Gebundenes Kapital: </dt>

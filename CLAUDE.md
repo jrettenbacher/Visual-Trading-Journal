@@ -113,4 +113,7 @@ Workspace-Pakete werden nicht gebaut, sondern als TypeScript-Quellen importiert
 
 - Dark Theme, Layout nach der UI-Referenz (linke Navigation Depot, Positionen, Trades, Bar;
   Kopfzeile mit Depot- und Währungsumschalter, letztes Update, KPI-Leiste).
+- Menü "Ansicht" in der Kopfzeile (`components/view-menu.tsx`): Thema Dunkel/Hell/Automatisch
+  und "Beträge verstecken" (Cookies, `getViewPrefs()`); Geldbeträge tragen die Klasse `amount`,
+  damit das Verstecken greift (`<Amount>` macht das selbst).
 - Deutsche Texte.

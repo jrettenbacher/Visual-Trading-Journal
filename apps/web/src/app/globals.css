@@ -87,6 +87,60 @@ html[data-theme="light"] {
   --shadow-float: 0 18px 40px rgba(6, 13, 19, 0.18);
 }
 
+/* Thema "Automatisch": hell, wenn das Betriebssystem hell eingestellt ist. */
+@media (prefers-color-scheme: light) {
+  html[data-theme="auto"] {
+    color-scheme: light;
+    --color-bg: #f7f7f8;
+    --color-panel: #ffffff;
+    --color-nav: #ffffff;
+    --color-raised: #efeff1;
+    --color-border: #d4d5d8;
+    --color-border-strong: #8e939a;
+    --color-ink: #0f1b26;
+    --color-muted: #5e636a;
+    --color-silver: #383c42;
+    --color-gold-hover: #9a7438;
+    --color-gold-text: #7d5c2b;
+    --color-gain: #1f7a52;
+    --color-loss: #b83a35;
+    --color-warning: #8f5e12;
+    --color-info: #2d5f92;
+    --color-series-2: #2d5f92;
+    --color-series-3: #5e636a;
+    --color-series-4: #7d5c2b;
+    --color-series-5: #6fa3d8;
+    --color-series-6: #e2c48a;
+    --color-series-7: #a3a3a5;
+    --color-series-other: #a3a3a5;
+    --color-logo-hi: #0f1b26;
+    --color-logo-lo: #3e5871;
+    --color-logo-mid: #5e636a;
+    --shadow-float: 0 18px 40px rgba(6, 13, 19, 0.18);
+  }
+}
+
+/*
+ * "Beträge verstecken" (Menü Ansicht): Elemente mit der Klasse .amount
+ * behalten ihre Breite, zeigen aber ••• statt des Betrags.
+ */
+html[data-hide-amounts] .amount {
+  position: relative;
+  visibility: hidden;
+}
+
+html[data-hide-amounts] .amount::after {
+  content: "•••";
+  position: absolute;
+  right: 0;
+  visibility: visible;
+  color: var(--color-muted);
+}
+
+html[data-hide-amounts] text.amount {
+  visibility: hidden;
+}
+
 @media print {
   html {
     color-scheme: light;

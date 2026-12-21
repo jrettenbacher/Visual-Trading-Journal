@@ -35,6 +35,7 @@ describe.skipIf(!url)("Flex-Import in die Datenbank", () => {
         navChanges: 1,
         fxRates: 2,
       });
+      expect(first.rows).toEqual({ new: 19, updated: 0, known: 0 });
 
       const [account] = await db.select().from(schema.brokerAccount);
       expect(account).toMatchObject({
@@ -87,6 +88,7 @@ describe.skipIf(!url)("Flex-Import in die Datenbank", () => {
         );
       const second = await ingestStatement(db, { connection, xml: changed, range, mode: "daily" });
       expect(second.status).toBe("success");
+      expect(second.rows).toEqual({ new: 0, updated: 1, known: 18 });
 
       const count = async (t: PgTable) =>
         (await db.select({ n: sql<number>`count(*)::int` }).from(t))[0]?.n;

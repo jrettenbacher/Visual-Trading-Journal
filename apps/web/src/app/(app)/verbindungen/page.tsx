@@ -21,6 +21,22 @@ const dateTime = new Intl.DateTimeFormat("de-DE", {
 const date = new Intl.DateTimeFormat("de-DE", { dateStyle: "short", timeZone: "UTC" });
 const formatIsoDate = (d: string | null) => (d ? date.format(new Date(`${d}T00:00:00Z`)) : "–");
 
+const count = new Intl.NumberFormat("de-DE");
+const fmtCount = (n: number) => count.format(n);
+
+/** Zeilen je Lauf (neu/aktualisiert/bekannt); ältere Läufe haben sie noch nicht. */
+function runRows(
+  stats: Record<string, unknown> | null,
+): { new: number; updated: number; known: number } | null {
+  const rows = stats?.rows as { new?: unknown; updated?: unknown; known?: unknown } | undefined;
+  if (!rows || typeof rows.new !== "number") return null;
+  return {
+    new: rows.new,
+    updated: Number(rows.updated ?? 0),
+    known: Number(rows.known ?? 0),
+  };
+}
+
 const STATUS: Record<string, { label: string; className: string }> = {
   new: { label: "Neu", className: "bg-border text-ink" },
   ok: { label: "Verbunden", className: "bg-gain/20 text-gain" },
@@ -82,6 +98,7 @@ export default async function ConnectionsPage() {
         const start = c.historyStart ?? opened ?? null;
         const blocks = start ? planBlocks(start, yesterday) : [];
         const blocksDone = blocks.filter((b) => done.has(`${b.from}|${b.to}`)).length;
+        const lastRows = runRows(connRuns.find((r) => r.status === "success")?.stats ?? null);
         const expiresInDays = c.tokenExpiresAt
           ? Math.floor((c.tokenExpiresAt.getTime() - now) / 86_400_000)
           : null;
@@ -118,7 +135,14 @@ export default async function ConnectionsPage() {
 
             <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm md:grid-cols-4">
               <dt className="text-muted">Letzter Import</dt>
-              <dd>{c.lastSyncAt ? dateTime.format(c.lastSyncAt) : "–"}</dd>
+              <dd data-testid="last-import">
+                {c.lastSyncAt ? dateTime.format(c.lastSyncAt) : "–"}
+                {c.lastSyncAt && lastRows ? (
+                  <span className="ml-1 text-muted">
+                    ({fmtCount(lastRows.new)} neu, {fmtCount(lastRows.updated)} aktualisiert)
+                  </span>
+                ) : null}
+              </dd>
               <dt className="text-muted">Historie</dt>
               <dd data-testid="backfill-progress">
                 {c.backfillCompletedAt
@@ -157,30 +181,62 @@ export default async function ConnectionsPage() {
             ) : null}
 
             {connRuns.length ? (
-              <details className="text-sm">
+              <details className="text-sm" open={connRuns[0]?.status === "failed"}>
                 <summary className="cursor-pointer text-muted hover:text-ink">
                   Letzte Abrufe
                 </summary>
-                <table className="mt-2 w-full text-xs">
+                <table className="mt-2 w-full text-xs" data-testid="import-runs">
+                  <thead className="text-left text-muted">
+                    <tr>
+                      <th className="py-1 font-normal">Gestartet</th>
+                      <th className="py-1 font-normal">Art</th>
+                      <th className="py-1 font-normal">Zeitraum</th>
+                      <th className="py-1 font-normal">Ergebnis</th>
+                      <th
+                        className="py-1 text-right font-normal"
+                        title="Zeilen, die es vorher noch nicht gab"
+                      >
+                        neu
+                      </th>
+                      <th
+                        className="py-1 text-right font-normal"
+                        title="Zeilen, die IBKR seit dem letzten Abruf geändert hat"
+                      >
+                        aktualisiert
+                      </th>
+                      <th
+                        className="py-1 text-right font-normal"
+                        title="Zeilen, die schon unverändert vorhanden waren"
+                      >
+                        bekannt
+                      </th>
+                    </tr>
+                  </thead>
                   <tbody>
-                    {connRuns.slice(0, 15).map((r) => (
-                      <tr key={r.id} className="border-t border-border">
-                        <td className="py-1">{dateTime.format(r.startedAt)}</td>
-                        <td className="py-1">{r.mode === "backfill" ? "Historie" : "Täglich"}</td>
-                        <td className="py-1">
-                          {formatIsoDate(r.fromDate)} – {formatIsoDate(r.toDate)}
-                        </td>
-                        <td className="py-1">
-                          {r.status === "success"
-                            ? "importiert"
-                            : r.status === "duplicate"
-                              ? "unverändert"
-                              : r.status === "running"
-                                ? "läuft"
-                                : `Fehler: ${r.errorMessage ?? r.errorCode ?? ""}`}
-                        </td>
-                      </tr>
-                    ))}
+                    {connRuns.slice(0, 15).map((r) => {
+                      const rows = runRows(r.stats);
+                      return (
+                        <tr key={r.id} className="border-t border-border">
+                          <td className="py-1">{dateTime.format(r.startedAt)}</td>
+                          <td className="py-1">{r.mode === "backfill" ? "Historie" : "Täglich"}</td>
+                          <td className="py-1">
+                            {formatIsoDate(r.fromDate)} – {formatIsoDate(r.toDate)}
+                          </td>
+                          <td className={`py-1 ${r.status === "failed" ? "text-loss" : ""}`}>
+                            {r.status === "success"
+                              ? "importiert"
+                              : r.status === "duplicate"
+                                ? "Datei schon bekannt"
+                                : r.status === "running"
+                                  ? "läuft"
+                                  : `fehlerhaft: ${r.errorMessage ?? r.errorCode ?? ""}`}
+                          </td>
+                          <td className="py-1 text-right">{rows ? fmtCount(rows.new) : "–"}</td>
+                          <td className="py-1 text-right">{rows ? fmtCount(rows.updated) : "–"}</td>
+                          <td className="py-1 text-right">{rows ? fmtCount(rows.known) : "–"}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </details>

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { getTheme } from "@/lib/theme";
+import { getViewPrefs } from "@/lib/theme";
 import "./globals.css";
 
 // Jede Seite wird dynamisch gerendert, damit sie die CSP-Nonce aus dem Proxy bekommt.
@@ -12,9 +12,9 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const theme = await getTheme();
+  const { theme, hideAmounts } = await getViewPrefs();
   return (
-    <html lang="de" data-theme={theme}>
+    <html lang="de" data-theme={theme} data-hide-amounts={hideAmounts ? "" : undefined}>
       <body className="min-h-screen antialiased">{children}</body>
     </html>
   );

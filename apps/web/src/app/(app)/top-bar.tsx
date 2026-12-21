@@ -1,7 +1,7 @@
 import { KpiStrip } from "@/components/kpi-strip";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { ViewMenu } from "@/components/view-menu";
 import type { Portfolio, Selection } from "@/lib/portfolio";
-import type { Theme } from "@/lib/theme-cookie";
+import type { ViewPrefs } from "@/lib/theme";
 import { SignOutButton } from "./sign-out-button";
 import { ViewSwitcher } from "./view-switcher";
 
@@ -19,10 +19,10 @@ export function TopBar({
   userName,
   selection,
   portfolio,
-  theme,
+  prefs,
 }: {
   userName: string;
-  theme: Theme;
+  prefs: ViewPrefs;
   selection: Selection;
   portfolio: Portfolio | null;
 }) {
@@ -47,7 +47,7 @@ export function TopBar({
         <span>
           Hi, <span data-testid="user-name">{userName}</span>
         </span>
-        <ThemeToggle initial={theme} />
+        <ViewMenu theme={prefs.theme} hideAmounts={prefs.hideAmounts} />
         <SignOutButton />
       </div>
     </header>
