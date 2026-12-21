@@ -267,13 +267,31 @@ export function ExportLink({
   );
 }
 
+/** Kleines "?" mit Erklärung als Tooltip; Screenreader lesen die Erklärung vor. */
+export function Hint({ text }: { text: string }) {
+  return (
+    <span
+      role="img"
+      title={text}
+      aria-label={`Erklärung: ${text}`}
+      className="ml-1 inline-flex h-3.5 w-3.5 cursor-help items-center justify-center rounded-full border border-muted/60 align-middle font-sans text-[9px] font-normal leading-none text-muted hover:border-gold hover:text-ink print:hidden"
+      data-testid="hint"
+    >
+      ?
+    </span>
+  );
+}
+
 export function Panel({
   title,
+  hint,
   children,
   footer,
   className = "",
 }: {
   title?: ReactNode;
+  /** Erklärung zum Inhalt, als "?" neben dem Titel. */
+  hint?: string;
   children: ReactNode;
   footer?: ReactNode;
   className?: string;
@@ -281,7 +299,14 @@ export function Panel({
   return (
     <section className={`flex flex-col rounded border border-border bg-panel ${className}`}>
       {title ? (
-        <h2 className="px-4 pt-3 text-center font-display text-sm font-semibold">{title}</h2>
+        <h2 className="px-4 pt-3 text-center font-display text-sm font-semibold">
+          {title}
+          {hint ? <Hint text={hint} /> : null}
+        </h2>
+      ) : hint ? (
+        <div className="flex justify-end px-3 pt-2">
+          <Hint text={hint} />
+        </div>
       ) : null}
       <div className="flex-1 p-4">{children}</div>
       {footer ? (
@@ -379,4 +404,5 @@ export function str(v: string | string[] | undefined): string {
 export const th = "px-2 py-2 text-left font-normal text-muted";
 export const td = "px-2 py-1.5 align-middle";
 export const tableClass = "w-full border-collapse text-xs";
-export const rowClass = "border-t border-border hover:bg-raised";
+export const rowClass =
+  "border-t border-border hover:bg-raised has-[[data-row-select]:checked]:bg-raised/70";

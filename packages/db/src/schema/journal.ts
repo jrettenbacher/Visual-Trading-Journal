@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
-import { check, pgTable, primaryKey, smallint, text, timestamp } from "drizzle-orm/pg-core";
+import { check, pgTable, primaryKey, smallint, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { user } from "./auth.ts";
+import { brokerAccount } from "./domain.ts";
 
 /**
  * Journal: Nutzereingaben zu Positionen und Trades. Sie hängen an stabilen
@@ -63,4 +64,22 @@ export const tradeNote = pgTable(
     check("trade_note_mood_range", sql`${t.mood} between 1 and 10`),
     check("trade_note_comment_len", sql`char_length(${t.comment}) <= 2000`),
   ],
+);
+
+/**
+ * Vom Nutzer gesetzter Kampagnenanfang ("Hier neue Position beginnen"): Mit
+ * der Ausführung `ibkr_key` (tradeID der ersten Ausführung einer Order)
+ * beginnt eine neue Kampagne. Der Rechenkern liest die Einträge als
+ * `CoreInput.campaignStarts`.
+ */
+export const campaignStart = pgTable(
+  "campaign_start",
+  {
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => brokerAccount.id, { onDelete: "cascade" }),
+    ibkrKey: text("ibkr_key").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.ibkrKey] })],
 );

@@ -10,15 +10,19 @@ export function ExpandableRows({
   cells,
   details,
   className,
+  select,
 }: {
   cells: ReactNode;
   details: ReactNode | null;
   className: string;
+  /** Kästchen zum Ankreuzen der Zeile (erste Spalte). */
+  select?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <tr className={className}>
+        {select !== undefined ? <td className="w-6 px-2 py-1.5 align-middle">{select}</td> : null}
         <td className="w-6 px-2 py-1.5 align-middle">
           {details ? (
             <button

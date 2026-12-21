@@ -14,7 +14,7 @@ import {
   type SeriesContext,
 } from "@vtj/core";
 import { schema } from "@vtj/db";
-import { and, asc, eq, inArray, max } from "drizzle-orm";
+import { and, asc, count, eq, inArray, max } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { cache as requestCache } from "react";
 import { db } from "./db";
@@ -162,6 +162,15 @@ async function lastRecompute(accountIds: string[]): Promise<Date | null> {
   return check?.at ?? null;
 }
 
+/** Stand der manuellen Kampagnenanfänge; ändert sich mit jeder Eingabe. */
+async function campaignStartsVersion(accountIds: string[]): Promise<string> {
+  const [row] = await db
+    .select({ n: count(), at: max(schema.campaignStart.createdAt) })
+    .from(schema.campaignStart)
+    .where(inArray(schema.campaignStart.accountId, accountIds));
+  return `${row?.n ?? 0}@${row?.at?.toISOString() ?? "-"}`;
+}
+
 function lastDate(input: CoreInput, ids: Set<string>): IsoDate | null {
   let d: IsoDate | null = null;
   for (const n of input.navs) if (ids.has(n.accountId) && (!d || n.date > d)) d = n.date;
@@ -179,11 +188,12 @@ export const getPortfolio = requestCache(async (userId: string): Promise<Portfol
   const connectionIds = [
     ...new Set(selection.accounts.map((a) => a.flexConnectionId).filter((c) => c != null)),
   ];
-  const [imported, recomputed] = await Promise.all([
+  const [imported, recomputed, starts] = await Promise.all([
     lastImport(connectionIds),
     lastRecompute(accountIds),
+    campaignStartsVersion(accountIds),
   ]);
-  const version = `${imported?.toISOString() ?? "-"}|${recomputed?.toISOString() ?? "-"}`;
+  const version = `${imported?.toISOString() ?? "-"}|${recomputed?.toISOString() ?? "-"}|${starts}`;
   const cacheKey = accountIds.join(",");
   let entry = cache.get(cacheKey);
   if (!entry || entry.version !== version) {

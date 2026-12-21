@@ -95,7 +95,13 @@ export async function loadCoreInput(db: Executor, accountIds: string[]): Promise
     underlyingSymbol: i.underlyingSymbol,
     underlyingListingExchange: null,
   }));
-  const rates = await db.select().from(schema.fxRate);
+  const [rates, starts] = await Promise.all([
+    db.select().from(schema.fxRate),
+    db
+      .select({ accountId: schema.campaignStart.accountId, ibkrKey: schema.campaignStart.ibkrKey })
+      .from(schema.campaignStart)
+      .where(inArray(schema.campaignStart.accountId, accountIds)),
+  ]);
 
   const statements: FlexStatement[] = accounts.map((a, i) => ({
     accountId: a.ibkrAccountId,
@@ -144,8 +150,14 @@ export async function loadCoreInput(db: Executor, accountIds: string[]): Promise
     unknownFields: {},
     skippedElements: {},
   };
+  const ibkrOf = new Map(accounts.map((a) => [a.id, a.ibkrAccountId]));
+  const input = toCoreInput(report);
+  input.campaignStarts = starts.flatMap((st) => {
+    const accountId = ibkrOf.get(st.accountId);
+    return accountId ? [{ accountId, executionKey: st.ibkrKey }] : [];
+  });
   return {
-    input: toCoreInput(report),
+    input,
     ibkrToId: new Map(accounts.map((a) => [a.ibkrAccountId, a.id])),
   };
 }

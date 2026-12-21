@@ -69,6 +69,38 @@ describe.skipIf(!url)("Neuberechnung aus den Faktentabellen", () => {
     });
   });
 
+  it("berücksichtigt vom Nutzer gesetzte Kampagnenanfänge", async () => {
+    await inRollback(async (db) => {
+      const connection = await createConnection(db);
+      await ingestStatement(db, {
+        connection,
+        xml: readFixture("synthetic/wheel-campaign.xml"),
+        range: { from: "2025-01-01", to: "2025-04-30" },
+        mode: "backfill",
+      });
+      const [account] = await db
+        .select({ id: schema.brokerAccount.id })
+        .from(schema.brokerAccount)
+        .where(eq(schema.brokerAccount.flexConnectionId, connection.id));
+      if (!account) throw new Error("Depot fehlt");
+      // Covered Call vom 24.02.2025: ab hier neue Kampagne.
+      await db
+        .insert(schema.campaignStart)
+        .values({ accountId: account.id, ibkrKey: "5100000009" });
+
+      const result = await recomputeConnection(db, connection.id);
+      expect(result.accounts[0]?.campaigns).toBe(5);
+      const xyz = (await db.select().from(schema.campaign))
+        .filter((c) => c.symbol === "XYZ")
+        .sort((a, b) => a.firstDateTime.localeCompare(b.firstDateTime));
+      expect(xyz.map((c) => [c.status, c.cashflowTotal])).toEqual([
+        ["closed", "297.9"],
+        ["closed", "208.95"],
+        ["closed", "756.85"],
+      ]);
+    });
+  });
+
   it("rechnet Master-Konten über alle Unterkonten", async () => {
     await inRollback(async (db) => {
       const connection = await createConnection(db, {

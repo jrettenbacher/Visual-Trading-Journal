@@ -1,12 +1,66 @@
-import { Decimal, isOption, isSyntheticExpiry, type OrderRow } from "@vtj/core";
+import {
+  type CampaignStep,
+  Decimal,
+  isOption,
+  isSyntheticExpiry,
+  type OrderRow,
+  underlyingKey,
+} from "@vtj/core";
+import Link from "next/link";
 import { fmtExpiry, fmtNumber, fmtQuantity, fmtRelativeDate, fmtTime } from "@/lib/format";
 import { orderRefKey } from "@/lib/journal";
 import { EMPTY_TRADE, type Journal, noteKey } from "@/lib/journal-db";
 import { convertSafe, type Portfolio } from "@/lib/portfolio";
-import { instrumentLabel } from "@/lib/view-helpers";
+import type { SortState } from "@/lib/sorting";
+import { instrumentLabel, positionHref } from "@/lib/view-helpers";
+import { CampaignStartMenu } from "./campaign-start-menu";
 import { ExpandableRows } from "./expandable-rows";
 import { CommentField, MoodPicker } from "./journal-inputs";
-import { Amount, InstrumentPill, Pct, Pill, rowClass, tableClass, td, th } from "./ui";
+import {
+  RowSelect,
+  type RowValues,
+  SelectAll,
+  SelectedSum,
+  SelectionLabel,
+  SelectionProvider,
+} from "./selection";
+import { HintTh, SortTh } from "./sort-header";
+import {
+  Amount,
+  InstrumentPill,
+  Pct,
+  Pill,
+  QuantityPill,
+  rowClass,
+  tableClass,
+  td,
+  th,
+} from "./ui";
+
+/** Menüeintrag "Hier neue Position beginnen" je Order (Detailseite). */
+export interface CampaignStartOption {
+  ibkrAccountId: string;
+  executionKey: string;
+  /** Mit dieser Order beginnt bereits eine manuell begonnene Kampagne. */
+  active: boolean;
+}
+
+const HINTS = {
+  aktion:
+    "Buy/Sell mit ↗ eröffnend, ↘ schließend, ↕ beides; ⑂ Teilausführungen (aufklappbar). Verfallen, Zugeteilt und Ausgeübt sind Buchungen von IBKR.",
+  cashflow: "Netto-Zu- bzw. -Abfluss der Order nach Gebühren in Handelswährung",
+  gebuehren: "Gebühren der Order und je Aktie (Gebühren / (Kontrakte × Multiplikator))",
+  rendite:
+    "Cashflow pro Aktie = Netto-Prämie nach Gebühren / (Kontrakte × Multiplikator); Rendite Teilkapital = Cashflow pro Aktie / Strike",
+  realisiert: "Realisierter Gewinn bzw. Verlust nach FIFO, den die Order beim Schließen erzielt",
+  stimmung: "Deine Stimmung zum Trade, 1 bis 10; Klick zum Ändern",
+  gesamt: "Bestand der Position nach dieser Order: Aktien sowie Calls (C) und Puts (P)",
+  summe:
+    "Σ Cashflow der Kampagne bis einschließlich dieser Order, aufgeteilt in Optionen und Aktien",
+  einstieg:
+    "Effektiver Einstiegspreis nach dieser Order: (Einstand der Aktien − Netto-Prämien bis hierher) / Aktienanzahl",
+  kaufwert: "Einstand der offenen Aktien-Lots nach dieser Order und je Aktie",
+} as const;
 
 const ZERO = new Decimal(0);
 
@@ -59,6 +113,28 @@ function ActionCell({ o }: { o: OrderRow }) {
   );
 }
 
+interface ThProps {
+  label: string;
+  column: string;
+  align?: "left" | "right" | "center";
+  first?: "asc" | "desc";
+  hint?: string;
+}
+
+/** Spaltenkopf der Trade-Liste: sortierbar, wenn die Seite sortiert. */
+function OrderTh({
+  sort,
+  ...props
+}: ThProps & {
+  sort?: { state: SortState; param: string; params: Record<string, string | undefined> };
+}) {
+  return sort ? (
+    <SortTh {...props} sort={sort.state} param={sort.param} params={sort.params} />
+  ) : (
+    <HintTh label={props.label} hint={props.hint} align={props.align} />
+  );
+}
+
 /**
  * Trade-Liste: eine Zeile je Order, Teilausführungen aufklappbar. Beträge in
  * Handelswährung, die Summenzeile in der Anzeigewährung (Kurs des Handelstags).
@@ -69,12 +145,23 @@ export function OrderTable({
   today,
   journal,
   showSum = true,
+  sort,
+  running,
+  startMenu,
+  testId = "order-table",
 }: {
   orders: OrderRow[];
   portfolio: Portfolio;
   today: string;
   journal: Journal;
   showSum?: boolean;
+  /** Sortierbare Spaltenköpfe: Zustand, Parametername und übrige Suchparameter. */
+  sort?: { state: SortState; param: string; params: Record<string, string | undefined> };
+  /** Laufende Summen der Kampagne je Order-Schlüssel (Detailseite). */
+  running?: Map<string, CampaignStep>;
+  /** Menü "Hier neue Position beginnen" je Order-Schlüssel (Detailseite). */
+  startMenu?: Map<string, CampaignStartOption>;
+  testId?: string;
 }) {
   let sumCash = ZERO;
   let sumFees = ZERO;
@@ -82,6 +169,7 @@ export function OrderTable({
   let incomplete = false;
   let moodSum = 0;
   let moodCount = 0;
+  const values: Record<string, RowValues> = {};
   for (const o of orders) {
     const mood = journal.trades.get(noteKey("order", orderRefKey(o)))?.mood;
     if (mood != null) {
@@ -91,165 +179,308 @@ export function OrderTable({
     const c = convertSafe(portfolio, o.netCash, o.instrument.currency, o.date);
     const f = convertSafe(portfolio, o.commission, o.instrument.currency, o.date);
     const r = convertSafe(portfolio, o.realized, o.instrument.currency, o.date);
+    values[o.key] = {
+      cash: c?.toString() ?? null,
+      fees: f?.toString() ?? null,
+      realized: r?.toString() ?? null,
+      mood: mood == null ? null : String(mood),
+    };
     if (c == null || f == null || r == null) incomplete = true;
     sumCash = sumCash.plus(c ?? ZERO);
     sumFees = sumFees.plus(f ?? ZERO);
     sumRealized = sumRealized.plus(r ?? ZERO);
   }
   const ccy = portfolio.currency;
+  const money = { kind: "money", currency: ccy, converted: true } as const;
+  const columns = 12 + (running ? 4 : 0) + (startMenu ? 1 : 0);
   return (
-    <div className="overflow-x-auto rounded border border-border bg-panel">
-      <table className={tableClass} data-testid="order-table">
-        <thead>
-          <tr>
-            <th className={th} aria-label="Aufklappen" />
-            <th className={th}>Symbol</th>
-            <th className={th}>Datum</th>
-            <th className={th}>Aktion</th>
-            <th className={`${th} text-right`}>Anzahl</th>
-            <th className={`${th} text-right`}>Cashflow</th>
-            <th className={`${th} text-right`}>Gebühren / pro Aktie</th>
-            <th className={`${th} text-right`}>Cashflow pro Aktie / Rendite Teilkapital</th>
-            <th className={`${th} text-right`}>Realisiert (FIFO)</th>
-            <th className={`${th} text-center`}>Stimmung</th>
-            <th className={th}>Kommentar</th>
-          </tr>
-        </thead>
-        <tbody>
-          {orders.length === 0 ? (
+    <SelectionProvider values={values}>
+      <div className="overflow-x-auto rounded border border-border bg-panel">
+        <table className={tableClass} data-testid={testId}>
+          <thead>
             <tr>
-              <td colSpan={11} className={`${td} py-4 text-center text-muted`}>
-                Keine Trades im Zeitraum.
-              </td>
-            </tr>
-          ) : null}
-          {orders.map((o) => {
-            const ccyT = o.instrument.currency;
-            const noCash = o.netCash.isZero();
-            const muted = noCash && isOption(o.instrument);
-            const opt = isOption(o.instrument);
-            const refKey = orderRefKey(o);
-            const note = journal.trades.get(noteKey("order", refKey)) ?? EMPTY_TRADE;
-            const details = o.partial
-              ? o.executions.map((e) => (
-                  <tr key={e.key} className="border-t border-border/50 bg-bg/60 text-muted">
-                    <td className={td} />
-                    <td className={td} />
-                    <td className={td}>{fmtTime(e.dateTime) || e.tradeDate}</td>
-                    <td className={td}>Teilausführung zu {fmtNumber(e.price, 2)}</td>
-                    <td className={`${td} text-right`}>{fmtQuantity(e.quantity)}</td>
-                    <td className={`${td} text-right`}>
-                      <Amount value={e.netCash} currency={ccyT} />
-                    </td>
-                    <td className={`${td} text-right`}>
-                      <Amount value={e.commission} currency={ccyT} dash />
-                    </td>
-                    <td colSpan={4} />
-                  </tr>
-                ))
-              : null;
-            return (
-              <ExpandableRows
-                key={o.key}
-                className={`${rowClass} ${muted ? "text-muted" : ""}`}
-                details={details}
-                cells={
-                  <>
-                    <td className={td}>
-                      <div className="flex items-center gap-2">
-                        <InstrumentPill
-                          assetCategory={o.instrument.assetCategory}
-                          putCall={o.instrument.putCall}
-                          muted={muted}
-                        />
-                        <div>
-                          <div className={muted ? "" : "text-info"}>{instrumentLabel(o)}</div>
-                          {opt && o.instrument.expiry ? (
-                            <div className="text-[11px] text-muted">
-                              {fmtExpiry(o.instrument.expiry, today)}
-                            </div>
-                          ) : null}
-                        </div>
-                      </div>
-                    </td>
-                    <td className={td}>
-                      <div>{fmtRelativeDate(o.date, today)}</div>
-                      <div className="text-[10px] text-muted">{fmtTime(o.dateTime)}</div>
-                    </td>
-                    <td className={td}>
-                      <ActionCell o={o} />
-                    </td>
-                    <td className={`${td} text-right`}>{fmtQuantity(o.quantity)}</td>
-                    <td className={`${td} text-right`}>
-                      <Amount value={o.netCash} currency={ccyT} dash />
-                    </td>
-                    <td className={`${td} text-right`}>
-                      {o.commission.isZero() ? (
-                        <span className="text-muted">-</span>
-                      ) : (
-                        <>
-                          <Amount value={o.commission} currency={ccyT} />
-                          {" / "}
-                          <Amount value={o.commissionPerShare?.neg() ?? null} currency={ccyT} />
-                        </>
-                      )}
-                    </td>
-                    <td className={`${td} text-right`}>
-                      {o.cashflowPerShare && opt ? (
-                        <>
-                          <Amount value={o.cashflowPerShare} currency={ccyT} />
-                          {" / "}
-                          <Pct value={o.yieldOnStrike} />
-                        </>
-                      ) : (
-                        <span className="text-muted">-</span>
-                      )}
-                    </td>
-                    <td className={`${td} text-right`}>
-                      <Amount value={o.realized} currency={ccyT} dash />
-                    </td>
-                    <td className={`${td} text-center text-ink`}>
-                      <MoodPicker kind="order" refKey={refKey} initial={note.mood} />
-                    </td>
-                    <td className={`${td} text-ink`}>
-                      <CommentField kind="order" refKey={refKey} initial={note.comment} />
-                    </td>
-                  </>
-                }
+              <th className={`${th} w-6`}>
+                <SelectAll />
+              </th>
+              <th className={th} aria-label="Aufklappen" />
+              <OrderTh sort={sort} label="Symbol" column="symbol" />
+              <OrderTh sort={sort} label="Datum" column="datum" first="desc" />
+              <OrderTh sort={sort} label="Aktion" column="aktion" hint={HINTS.aktion} />
+              <OrderTh sort={sort} label="Anzahl" column="anzahl" align="right" first="desc" />
+              {running ? <HintTh label="Gesamtanzahl" hint={HINTS.gesamt} /> : null}
+              <OrderTh
+                sort={sort}
+                label="Cashflow"
+                column="cashflow"
+                align="right"
+                first="desc"
+                hint={HINTS.cashflow}
               />
-            );
-          })}
-        </tbody>
-        {showSum && orders.length > 0 ? (
-          <tfoot>
-            <tr className="border-t-2 border-border font-semibold">
-              <td className={td} />
-              <td className={td}>Summe</td>
-              <td colSpan={3} className={td}>
-                {incomplete ? (
-                  <span className="text-[11px] font-normal text-warning">
-                    Kurse fehlen, Summe unvollständig
-                  </span>
-                ) : null}
-              </td>
-              <td className={`${td} text-right`}>
-                <Amount value={sumCash} currency={ccy} converted />
-              </td>
-              <td className={`${td} text-right`}>
-                <Amount value={sumFees} currency={ccy} converted />
-              </td>
-              <td className={td} />
-              <td className={`${td} text-right`}>
-                <Amount value={sumRealized} currency={ccy} converted />
-              </td>
-              <td className={`${td} text-center`} title="Durchschnitt der vergebenen Stimmungen">
-                {moodCount > 0 ? `Ø ${fmtNumber(String(moodSum / moodCount), 1)}` : "k.A."}
-              </td>
-              <td className={td} />
+              <OrderTh
+                sort={sort}
+                label="Gebühren / pro Aktie"
+                column="gebuehren"
+                align="right"
+                hint={HINTS.gebuehren}
+              />
+              <OrderTh
+                sort={sort}
+                label="Cashflow pro Aktie / Rendite Teilkapital"
+                column="rendite"
+                align="right"
+                first="desc"
+                hint={HINTS.rendite}
+              />
+              <OrderTh
+                sort={sort}
+                label="Realisiert (FIFO)"
+                column="realisiert"
+                align="right"
+                first="desc"
+                hint={HINTS.realisiert}
+              />
+              {running ? (
+                <>
+                  <HintTh label="Σ Cashflow / Optionen / Aktien" hint={HINTS.summe} align="right" />
+                  <HintTh
+                    label="Effektiver Einstiegspreis / (nach Einbuchen)"
+                    hint={HINTS.einstieg}
+                    align="right"
+                  />
+                  <HintTh label="Ø Kaufwert / pro Aktie" hint={HINTS.kaufwert} align="right" />
+                </>
+              ) : null}
+              <OrderTh
+                sort={sort}
+                label="Stimmung"
+                column="stimmung"
+                align="center"
+                first="desc"
+                hint={HINTS.stimmung}
+              />
+              <OrderTh sort={sort} label="Kommentar" column="kommentar" />
+              {startMenu ? <th className={th} aria-label="Menü" /> : null}
             </tr>
-          </tfoot>
-        ) : null}
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {orders.length === 0 ? (
+              <tr>
+                <td colSpan={columns} className={`${td} py-4 text-center text-muted`}>
+                  Keine Trades im Zeitraum.
+                </td>
+              </tr>
+            ) : null}
+            {orders.map((o) => {
+              const ccyT = o.instrument.currency;
+              const noCash = o.netCash.isZero();
+              const muted = noCash && isOption(o.instrument);
+              const opt = isOption(o.instrument);
+              const refKey = orderRefKey(o);
+              const note = journal.trades.get(noteKey("order", refKey)) ?? EMPTY_TRADE;
+              const details = o.partial
+                ? o.executions.map((e) => (
+                    <tr key={e.key} className="border-t border-border/50 bg-bg/60 text-muted">
+                      <td className={td} />
+                      <td className={td} />
+                      <td className={td} />
+                      <td className={td}>{fmtTime(e.dateTime) || e.tradeDate}</td>
+                      <td className={td}>Teilausführung zu {fmtNumber(e.price, 2)}</td>
+                      <td className={`${td} text-right`}>{fmtQuantity(e.quantity)}</td>
+                      {running ? <td className={td} /> : null}
+                      <td className={`${td} text-right`}>
+                        <Amount value={e.netCash} currency={ccyT} />
+                      </td>
+                      <td className={`${td} text-right`}>
+                        <Amount value={e.commission} currency={ccyT} dash />
+                      </td>
+                      <td colSpan={columns - (running ? 9 : 8)} />
+                    </tr>
+                  ))
+                : null;
+              const step = running?.get(o.key);
+              const menu = startMenu?.get(o.key);
+              return (
+                <ExpandableRows
+                  key={o.key}
+                  className={`${rowClass} ${muted ? "text-muted" : ""} ${menu?.active ? "border-t-2 border-t-gold/60" : ""}`}
+                  details={details}
+                  select={<RowSelect id={o.key} label={instrumentLabel(o)} />}
+                  cells={
+                    <>
+                      <td className={td}>
+                        <div className="flex items-center gap-2">
+                          <InstrumentPill
+                            assetCategory={o.instrument.assetCategory}
+                            putCall={o.instrument.putCall}
+                            muted={muted}
+                          />
+                          <div>
+                            <Link
+                              href={positionHref(underlyingKey(o.instrument))}
+                              className={muted ? "hover:text-ink" : "text-info hover:text-ink"}
+                            >
+                              {instrumentLabel(o)}
+                            </Link>
+                            {opt && o.instrument.expiry ? (
+                              <div className="text-[11px] text-muted">
+                                {fmtExpiry(o.instrument.expiry, today)}
+                              </div>
+                            ) : null}
+                          </div>
+                        </div>
+                      </td>
+                      <td className={td}>
+                        <div>{fmtRelativeDate(o.date, today)}</div>
+                        <div className="text-[10px] text-muted">{fmtTime(o.dateTime)}</div>
+                      </td>
+                      <td className={td}>
+                        <ActionCell o={o} />
+                      </td>
+                      <td className={`${td} text-right`}>{fmtQuantity(o.quantity)}</td>
+                      {running ? (
+                        <td className={td}>
+                          {step ? (
+                            <span className="inline-flex gap-1">
+                              {!step.stock.isZero() ? (
+                                <QuantityPill quantity={step.stock} putCall={null} />
+                              ) : null}
+                              {!step.calls.isZero() ? (
+                                <QuantityPill quantity={step.calls} putCall="C" />
+                              ) : null}
+                              {!step.puts.isZero() ? (
+                                <QuantityPill quantity={step.puts} putCall="P" />
+                              ) : null}
+                              {step.stock.isZero() && step.calls.isZero() && step.puts.isZero() ? (
+                                <span className="text-muted">0</span>
+                              ) : null}
+                            </span>
+                          ) : null}
+                        </td>
+                      ) : null}
+                      <td className={`${td} text-right`}>
+                        <Amount value={o.netCash} currency={ccyT} dash />
+                      </td>
+                      <td className={`${td} text-right`}>
+                        {o.commission.isZero() ? (
+                          <span className="text-muted">-</span>
+                        ) : (
+                          <>
+                            <Amount value={o.commission} currency={ccyT} />
+                            {" / "}
+                            <Amount value={o.commissionPerShare?.neg() ?? null} currency={ccyT} />
+                          </>
+                        )}
+                      </td>
+                      <td className={`${td} text-right`}>
+                        {o.cashflowPerShare && opt ? (
+                          <>
+                            <Amount value={o.cashflowPerShare} currency={ccyT} />
+                            {" / "}
+                            <Pct value={o.yieldOnStrike} />
+                          </>
+                        ) : (
+                          <span className="text-muted">-</span>
+                        )}
+                      </td>
+                      <td className={`${td} text-right`}>
+                        <Amount value={o.realized} currency={ccyT} dash />
+                      </td>
+                      {running ? (
+                        <>
+                          <td className={`${td} text-right`}>
+                            {step ? (
+                              <>
+                                <Amount value={step.cashflow.total} currency={ccyT} /> /{" "}
+                                <Amount value={step.cashflow.options} currency={ccyT} /> /{" "}
+                                <Amount value={step.cashflow.stocks} currency={ccyT} />
+                              </>
+                            ) : null}
+                          </td>
+                          <td className={`${td} text-right`}>
+                            {step?.effectiveCost ? (
+                              <>
+                                <Amount value={step.effectiveCost} currency={ccyT} />{" "}
+                                <span className="text-muted">
+                                  (<Amount value={step.avgCost} currency={ccyT} colored={false} />)
+                                </span>
+                              </>
+                            ) : (
+                              <span className="text-muted">-</span>
+                            )}
+                          </td>
+                          <td className={`${td} text-right`}>
+                            {step && !step.stock.isZero() ? (
+                              <>
+                                <Amount value={step.stockCost} currency={ccyT} /> /{" "}
+                                <Amount value={step.avgCost} currency={ccyT} />
+                              </>
+                            ) : (
+                              <span className="text-muted">- / -</span>
+                            )}
+                          </td>
+                        </>
+                      ) : null}
+                      <td className={`${td} text-center text-ink`}>
+                        <MoodPicker kind="order" refKey={refKey} initial={note.mood} />
+                      </td>
+                      <td className={`${td} text-ink`}>
+                        <CommentField kind="order" refKey={refKey} initial={note.comment} />
+                      </td>
+                      {startMenu ? (
+                        <td className={`${td} w-6 text-right`}>
+                          {menu ? <CampaignStartMenu {...menu} /> : null}
+                        </td>
+                      ) : null}
+                    </>
+                  }
+                />
+              );
+            })}
+          </tbody>
+          {showSum && orders.length > 0 ? (
+            <tfoot>
+              <tr className="border-t-2 border-border font-semibold">
+                <td className={td} />
+                <td className={td} />
+                <td className={td}>
+                  <SelectionLabel />
+                </td>
+                <td colSpan={running ? 4 : 3} className={td}>
+                  {incomplete ? (
+                    <span className="text-[11px] font-normal text-warning">
+                      Kurse fehlen, Summe unvollständig
+                    </span>
+                  ) : null}
+                </td>
+                <td className={`${td} text-right`}>
+                  <SelectedSum column="cash" format={money}>
+                    <Amount value={sumCash} currency={ccy} converted />
+                  </SelectedSum>
+                </td>
+                <td className={`${td} text-right`}>
+                  <SelectedSum column="fees" format={money}>
+                    <Amount value={sumFees} currency={ccy} converted />
+                  </SelectedSum>
+                </td>
+                <td className={td} />
+                <td className={`${td} text-right`}>
+                  <SelectedSum column="realized" format={money}>
+                    <Amount value={sumRealized} currency={ccy} converted />
+                  </SelectedSum>
+                </td>
+                {running ? <td colSpan={3} /> : null}
+                <td className={`${td} text-center`} title="Durchschnitt der vergebenen Stimmungen">
+                  <SelectedSum column="mood" format={{ kind: "mood" }}>
+                    {moodCount > 0 ? `Ø ${fmtNumber(String(moodSum / moodCount), 1)}` : "k.A."}
+                  </SelectedSum>
+                </td>
+                <td className={td} />
+                {startMenu ? <td className={td} /> : null}
+              </tr>
+            </tfoot>
+          ) : null}
+        </table>
+      </div>
+    </SelectionProvider>
   );
 }

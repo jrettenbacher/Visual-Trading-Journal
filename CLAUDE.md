@@ -15,7 +15,10 @@ Projektplan: https://claude.ai/artifact/4Cy7Ku16rYD7qpYZ2V9WKq
   Journal (Stimmung, Kommentar, Risikoklasse, Branche) in `position_note`/`trade_note`
   (`packages/db/src/schema/journal.ts`), geladen je Anfrage über `loadJournal()`, gespeichert per
   Server Action (`app/(app)/journal-actions.ts`); Filter und CSV-Export (`/api/export/<bereich>`)
-  teilen sich die Zeilenauswahl in `lib/journal-views.ts`
+  teilen sich die Zeilenauswahl in `lib/journal-views.ts` und die Sortierung (`?sort=`) in
+  `lib/sorting.ts`. Detailseite je Basiswert `/positionen/<underlyingKey>` mit laufenden Summen
+  (`campaignSteps()`); "Hier neue Position beginnen" speichert `campaign_start` (tradeID), der
+  Rechenkern liest es als `CoreInput.campaignStarts`
 - `apps/worker`: pg-boss-Worker; Befehle `migrate`, `run-once` (Container Apps Job), `serve`,
   `recompute`, `backup`, `restore-test`, `restore <sicherung|latest> --yes`,
   `import-file <email> <datei.xml …>` (lokale Daten/E2E); rechnet nach jedem vollständigen Import Lots, Schließungen, Kampagnen und den

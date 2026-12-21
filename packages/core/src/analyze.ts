@@ -51,6 +51,7 @@ export function analyze(input: CoreInput): Analysis {
       splits,
       fifo,
       marks,
+      starts: input.campaignStarts,
     }),
     reconciliation: reconcile({
       executions,

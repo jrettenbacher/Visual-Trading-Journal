@@ -45,6 +45,44 @@ const LEVERAGE_ZONES = [
   { to: 2, color: IX.warning },
   { to: 4, color: IX.negative },
 ];
+/** Einordnung des Hebels als Text unter dem Tacho, Schwellen wie die Farben. */
+function leverageAdvice(leverage: number | null): { cls: string; text: string } | null {
+  if (leverage == null) return null;
+  if (leverage > 2)
+    return {
+      cls: "text-loss",
+      text: "Alarmstufe rot: Es ist mehr Kapital gebunden bzw. investiert, als Cash und Investments hergeben. Hebel reduzieren.",
+    };
+  if (leverage > 1)
+    return {
+      cls: "text-warning",
+      text: "Achtung: Gebundenes und investiertes Kapital übersteigen das eigene Kapital. Weitere Positionen erhöhen den Hebel.",
+    };
+  return {
+    cls: "text-gain",
+    text: "Im grünen Bereich: Gebundenes und investiertes Kapital sind durch eigenes Kapital gedeckt.",
+  };
+}
+
+const HINTS = {
+  capital:
+    "Aufteilung des eingesetzten Kapitals: investiert (Kaufwert der Long-Positionen), gebunden (Strike × Multiplikator × Kontrakte ungedeckter Short-Optionen) und frei bzw. gehebelt (fehlender Betrag, wenn mehr gebunden und investiert ist, als Cash da ist).",
+  leverage:
+    "Hebel = (investiertes + gebundenes Kapital) / (Cash + investiertes Kapital zum Kaufwert). Bis 1 grün, bis 2 gelb, darüber rot.",
+  cashRatio:
+    "Cashquote = freies Kapital (Cash − gebundenes Kapital) / (Cash + investiertes Kapital zum Kaufwert). Negativ, wenn mehr Kapital gebunden ist, als Cash da ist.",
+  risk: "Investiertes und gebundenes Kapital der offenen Positionen je Risikoklasse. Die Risikoklasse vergibst du je Basiswert unter Positionen.",
+  sector:
+    "Investiertes und gebundenes Kapital der offenen Positionen je Branche. Die Branche vergibst du je Basiswert unter Positionen.",
+  positions:
+    "Investiertes und gebundenes Kapital je Basiswert; die größten Positionen einzeln, der Rest als Sonstige.",
+  assetTypes:
+    "Kapital je Art: Aktien long/short sowie gekaufte (+) und verkaufte (−) Calls (C) und Puts (P).",
+  overview:
+    "Kennzahlen der Kapitalübersicht in Anzeigewährung. ⚡ markiert Beträge, die mit dem Kurs des letzten Imports umgerechnet sind.",
+  cash: "Barguthaben je Währung aus allen importierten Buchungen, umgerechnet mit dem Kurs des letzten Imports, und zum Vergleich das Cash laut IBKR.",
+};
+
 const CASH_ZONES = [
   { to: 0, color: IX.negative },
   { to: 20, color: IX.warning },
@@ -227,6 +265,7 @@ export default async function DepotPage() {
   const risk = journalSlices(top, journal, "riskClass", fmt0);
   const sector = journalSlices(top, journal, "sector", fmt0);
   const leverage = o.leverage ? num(o.leverage) : null;
+  const advice = leverageAdvice(leverage);
   const cashRatio = o.cashRatio ? num(o.cashRatio) * 100 : null;
   const sortedBalances = [...balances.entries()]
     .filter(([, v]) => !v.isZero())
@@ -243,11 +282,11 @@ export default async function DepotPage() {
     <>
       {tabs}
       <div className="grid gap-4 lg:grid-cols-3">
-        <Panel title="Kapitalübersicht" className="lg:col-span-2">
+        <Panel title="Kapitalübersicht" hint={HINTS.capital} className="lg:col-span-2">
           <Donut slices={capitalSlices} empty="Keine offenen Positionen" />
         </Panel>
         <div className="grid gap-4">
-          <Panel>
+          <Panel hint={HINTS.leverage}>
             <Gauge
               label="Hebel"
               value={leverage}
@@ -257,14 +296,13 @@ export default async function DepotPage() {
               zones={LEVERAGE_ZONES}
               ticks={[0, 1, 2, 3, 4]}
             />
-            {leverage != null && leverage > 2 ? (
-              <p className="mt-1 text-xs text-loss">
-                ● Alarmstufe rot: Es ist mehr Kapital gebunden bzw. investiert, als Cash und
-                Investments hergeben. Hebel reduzieren.
+            {advice ? (
+              <p className={`mt-1 text-xs ${advice.cls}`} data-testid="leverage-advice">
+                ● {advice.text}
               </p>
             ) : null}
           </Panel>
-          <Panel>
+          <Panel hint={HINTS.cashRatio}>
             <Gauge
               label="Cashquote"
               value={cashRatio}
@@ -278,6 +316,7 @@ export default async function DepotPage() {
         </div>
         <Panel
           title="Risikoverteilung"
+          hint={HINTS.risk}
           className="lg:col-span-1"
           footer={
             risk.unassigned > 0 ? (
@@ -293,6 +332,7 @@ export default async function DepotPage() {
         </Panel>
         <Panel
           title="Branchenverteilung"
+          hint={HINTS.sector}
           className="lg:col-span-2"
           footer={
             sector.unassigned > 0 ? (
@@ -308,15 +348,16 @@ export default async function DepotPage() {
         </Panel>
         <Panel
           title={`Positionsverteilung (${top.length} Positionen)`}
+          hint={HINTS.positions}
           className="lg:col-span-1"
           footer={<Link href="/positionen">» Offene Positionen</Link>}
         >
           <Donut slices={positionSlices} empty="Keine offenen Positionen" />
         </Panel>
-        <Panel title="Asset-Typen" className="lg:col-span-2">
+        <Panel title="Asset-Typen" hint={HINTS.assetTypes} className="lg:col-span-2">
           <Donut slices={typeSlices} empty="Keine offenen Positionen" />
         </Panel>
-        <Panel title="Kapitalübersicht" className="lg:col-span-1">
+        <Panel title="Kapitalübersicht" hint={HINTS.overview} className="lg:col-span-1">
           <dl className="space-y-3 text-sm" data-testid="capital-overview">
             <div>
               <dt className="inline">Freies Kapital: </dt>
@@ -355,6 +396,7 @@ export default async function DepotPage() {
         </Panel>
         <Panel
           title="Barguthaben"
+          hint={HINTS.cash}
           className="lg:col-span-2"
           footer={<Link href="/bar">» Bar-Transaktionen</Link>}
         >

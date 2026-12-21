@@ -24,6 +24,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ view: strin
     kommentar: get("kommentar"),
     risiko: get("risiko"),
     branche: get("branche"),
+    sort: get("sort"),
   });
   return new Response(csv, {
     headers: {

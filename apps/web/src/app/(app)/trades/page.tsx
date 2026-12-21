@@ -6,6 +6,7 @@ import { loadJournal } from "@/lib/journal-db";
 import { COMMENT_FILTERS, filterOrders } from "@/lib/journal-views";
 import { getPortfolio } from "@/lib/portfolio";
 import { requireUser } from "@/lib/session";
+import { applySort, ORDER_DEFAULT, orderColumns, parseSort } from "@/lib/sorting";
 import { today } from "@/lib/view-helpers";
 
 export const dynamic = "force-dynamic";
@@ -44,7 +45,7 @@ export default async function TradesPage({
             },
           ]}
         />
-        {p ? <ExportLink view="trades" params={filters} /> : null}
+        {p ? <ExportLink view="trades" params={{ ...filters, sort: str(sp.sort) }} /> : null}
       </div>
     </div>
   );
@@ -56,17 +57,26 @@ export default async function TradesPage({
       </>
     );
   }
-  const orders = filterOrders(p, journal, filters);
+  const columns = orderColumns(p, journal);
+  const sort = parseSort(str(sp.sort), columns, ORDER_DEFAULT);
+  const orders = applySort(filterOrders(p, journal, filters), sort, columns);
   const pageRows = orders.slice((page - 1) * size, page * size);
+  const params = { ...filters, sort: str(sp.sort), size: str(sp.size) };
   return (
     <>
       {header}
-      <OrderTable orders={pageRows} portfolio={p} today={today()} journal={journal} />
+      <OrderTable
+        orders={pageRows}
+        portfolio={p}
+        today={today()}
+        journal={journal}
+        sort={{ state: sort, param: "sort", params }}
+      />
       <Pagination
         page={page}
         pageSize={size}
         total={orders.length}
-        params={filters}
+        params={{ ...filters, sort: str(sp.sort) }}
         sizes={[25, 50, 100, 250]}
       />
     </>

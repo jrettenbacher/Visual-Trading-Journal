@@ -11,6 +11,20 @@ import {
   type TradeFilters,
 } from "./journal-views";
 import type { Portfolio } from "./portfolio";
+import {
+  applySort,
+  CASH_DEFAULT,
+  CLOSED_POSITION_DEFAULT,
+  cashColumns,
+  closedPositionColumns,
+  OPEN_POSITION_DEFAULT,
+  ORDER_DEFAULT,
+  openPositionColumns,
+  orderColumns,
+  parseSort,
+  type SortColumns,
+  type SortState,
+} from "./sorting";
 import { legTotals, ZERO } from "./view-helpers";
 
 /**
@@ -41,8 +55,10 @@ export function buildExport(
   view: ExportView,
   p: Portfolio,
   journal: Journal,
-  params: TradeFilters & PositionFilters,
+  params: TradeFilters & PositionFilters & { sort?: string },
 ): string {
+  const sortBy = <T>(rows: T[], columns: SortColumns<T>, fallback: SortState) =>
+    applySort(rows, parseSort(params.sort ?? "", columns, fallback), columns);
   const accountName = new Map(p.selection.accounts.map((a) => [a.ibkrAccountId, a.name]));
   const depot = (id: string) => accountName.get(id) ?? id;
 
@@ -70,7 +86,12 @@ export function buildExport(
       "Stimmung",
       "Kommentar",
     ];
-    const rows = filterOrders(p, journal, params).map((o): CsvValue[] => {
+    const orders = sortBy(
+      filterOrders(p, journal, params),
+      orderColumns(p, journal),
+      ORDER_DEFAULT,
+    );
+    const rows = orders.map((o): CsvValue[] => {
       const i = o.instrument;
       const note = journal.trades.get(noteKey("order", orderRefKey(o))) ?? EMPTY_TRADE;
       const opt = isOption(i);
@@ -114,7 +135,8 @@ export function buildExport(
       "Stimmung",
       "Kommentar",
     ];
-    const rows = filterCash(p, journal, params).map((c): CsvValue[] => [
+    const cash = sortBy(filterCash(p, journal, params), cashColumns(p), CASH_DEFAULT);
+    const rows = cash.map((c): CsvValue[] => [
       date(c.date),
       depot(c.accountId),
       c.cls.label,
@@ -145,26 +167,28 @@ export function buildExport(
       "Risikoklasse",
       "Branche",
     ];
-    const rows = filterCampaigns(p, journal, "closed", params)
-      .sort((a, b) => b.cashflow.total.cmp(a.cashflow.total))
-      .map((c): CsvValue[] => {
-        const note = positionNoteOf(journal, c);
-        return [
-          c.symbol,
-          depot(c.accountId),
-          date(c.firstDate),
-          date(c.lastDate),
-          c.holdingDays,
-          c.orderCount,
-          csvNumber(c.cashflow.total),
-          csvNumber(c.cashflow.options),
-          csvNumber(c.cashflow.stocks),
-          csvNumber(c.realized),
-          c.currency,
-          note.riskClass,
-          note.sector,
-        ];
-      });
+    const rows = sortBy(
+      filterCampaigns(p, journal, "closed", params),
+      closedPositionColumns(p),
+      CLOSED_POSITION_DEFAULT,
+    ).map((c): CsvValue[] => {
+      const note = positionNoteOf(journal, c);
+      return [
+        c.symbol,
+        depot(c.accountId),
+        date(c.firstDate),
+        date(c.lastDate),
+        c.holdingDays,
+        c.orderCount,
+        csvNumber(c.cashflow.total),
+        csvNumber(c.cashflow.options),
+        csvNumber(c.cashflow.stocks),
+        csvNumber(c.realized),
+        c.currency,
+        note.riskClass,
+        note.sector,
+      ];
+    });
     return toCsv(header, rows);
   }
 
@@ -193,37 +217,39 @@ export function buildExport(
     "Risikoklasse",
     "Branche",
   ];
-  const rows = filterCampaigns(p, journal, "open", params)
-    .sort((a, b) => a.symbol.localeCompare(b.symbol))
-    .map((c): CsvValue[] => {
-      const note = positionNoteOf(journal, c);
-      const legs = legTotals(c);
-      const qty = (pc: "P" | "C" | null) => legs.find((l) => l.putCall === pc)?.qty ?? ZERO;
-      return [
-        c.symbol,
-        depot(c.accountId),
-        csvNumber(qty(null)),
-        csvNumber(qty("C")),
-        csvNumber(qty("P")),
-        date(c.firstDate),
-        date(c.lastDate),
-        date(c.nextExpiry),
-        csvNumber(c.stock.effectiveCost),
-        csvNumber(c.stock.avgCost),
-        csvNumber(c.stock.cost),
-        c.orderCount,
-        csvNumber(c.cashflow.total),
-        csvNumber(c.cashflow.options),
-        csvNumber(c.cashflow.stocks),
-        csvNumber(c.marketValue),
-        csvNumber(c.profit),
-        csvNumber(c.bound),
-        csvNumber(c.investedLong),
-        csvNumber(c.investedShort),
-        c.currency,
-        note.riskClass,
-        note.sector,
-      ];
-    });
+  const rows = sortBy(
+    filterCampaigns(p, journal, "open", params),
+    openPositionColumns(p, journal),
+    OPEN_POSITION_DEFAULT,
+  ).map((c): CsvValue[] => {
+    const note = positionNoteOf(journal, c);
+    const legs = legTotals(c);
+    const qty = (pc: "P" | "C" | null) => legs.find((l) => l.putCall === pc)?.qty ?? ZERO;
+    return [
+      c.symbol,
+      depot(c.accountId),
+      csvNumber(qty(null)),
+      csvNumber(qty("C")),
+      csvNumber(qty("P")),
+      date(c.firstDate),
+      date(c.lastDate),
+      date(c.nextExpiry),
+      csvNumber(c.stock.effectiveCost),
+      csvNumber(c.stock.avgCost),
+      csvNumber(c.stock.cost),
+      c.orderCount,
+      csvNumber(c.cashflow.total),
+      csvNumber(c.cashflow.options),
+      csvNumber(c.cashflow.stocks),
+      csvNumber(c.marketValue),
+      csvNumber(c.profit),
+      csvNumber(c.bound),
+      csvNumber(c.investedLong),
+      csvNumber(c.investedShort),
+      c.currency,
+      note.riskClass,
+      note.sector,
+    ];
+  });
   return toCsv(header, rows);
 }
