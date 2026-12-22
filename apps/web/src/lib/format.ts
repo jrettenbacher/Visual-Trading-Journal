@@ -96,9 +96,61 @@ export function fmtRelativeDate(iso: string, today: string): string {
   return fmtShortDate(iso, today);
 }
 
-/** Uhrzeit aus `yyyy-MM-ddTHH:mm:ss`, leer ohne Uhrzeit. */
+const IBKR_ZONE = "America/New_York";
+const DISPLAY_ZONE = "Europe/Berlin";
+
+function zoneOffsetMinutes(utcMs: number, zone: string): number {
+  const f = new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  const v = Object.fromEntries(f.formatToParts(new Date(utcMs)).map((x) => [x.type, x.value]));
+  const asUtc = Date.UTC(
+    Number(v.year),
+    Number(v.month) - 1,
+    Number(v.day),
+    Number(v.hour),
+    Number(v.minute),
+    Number(v.second),
+  );
+  return Math.round((asUtc - utcMs) / 60_000);
+}
+
+/**
+ * IBKR meldet Zeitpunkte in New Yorker Zeit (ohne Zonenangabe). Für die
+ * Anzeige rechnen wir sie wie die Referenz-App in deutsche Zeit um
+ * (Verfall 16:20 → 22:20). Reine Tagesangaben (00:00:00) bleiben unverändert.
+ */
+export function toDisplayTime(dateTime: string): string {
+  if (dateTime.length < 16 || dateTime.slice(11, 19) === "00:00:00") return dateTime;
+  const naive = Date.UTC(
+    Number(dateTime.slice(0, 4)),
+    Number(dateTime.slice(5, 7)) - 1,
+    Number(dateTime.slice(8, 10)),
+    Number(dateTime.slice(11, 13)),
+    Number(dateTime.slice(14, 16)),
+    Number(dateTime.slice(17, 19) || 0),
+  );
+  const utcMs = naive - zoneOffsetMinutes(naive, IBKR_ZONE) * 60_000;
+  const local = new Date(utcMs + zoneOffsetMinutes(utcMs, DISPLAY_ZONE) * 60_000);
+  return local.toISOString().slice(0, 19);
+}
+
+/** Anzeigetag eines Zeitpunkts in deutscher Zeit (`yyyy-MM-dd`), sonst `fallback`. */
+export function displayDate(dateTime: string, fallback: string): string {
+  const local = toDisplayTime(dateTime);
+  return local === dateTime ? fallback : local.slice(0, 10);
+}
+
+/** Uhrzeit in deutscher Zeit aus `yyyy-MM-ddTHH:mm:ss`, leer ohne Uhrzeit. */
 export function fmtTime(dateTime: string): string {
-  return dateTime.length >= 16 ? dateTime.slice(11, 16) : "";
+  return dateTime.length >= 16 ? toDisplayTime(dateTime).slice(11, 16) : "";
 }
 
 /** Verfallstag: "14.Dez." bzw. "14.Dez.'27" außerhalb des laufenden Jahres. */

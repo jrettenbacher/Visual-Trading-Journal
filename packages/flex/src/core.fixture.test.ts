@@ -118,6 +118,33 @@ describe("Fixture wheel-campaign (EUR-Konto mit USD-Optionen)", () => {
     expect(wheel?.history.effectiveCost).toBeNull();
   });
 
+  it("Trade-Liste verbucht Prämien zugeteilter Optionen wie IBKR bei der Aktie", () => {
+    const xyz = a.orders.filter(
+      (o) =>
+        o.accountId === wheelAccount &&
+        (o.instrument.symbol.startsWith("XYZ") || o.instrument.underlyingSymbol === "XYZ"),
+    );
+    const assignedOptions = xyz.filter(
+      (o) => o.instrument.putCall != null && o.action === "assigned",
+    );
+    expect(assignedOptions.length).toBeGreaterThan(0);
+    for (const o of assignedOptions) expect(s(o.realized)).toBe("0");
+    // Gesamtsumme gleich wie in der Lot-Rechnung (Einstand zum Strike)
+    const orders = xyz.reduce((sum, o) => sum.plus(o.realized), new Decimal(0));
+    const lots = a.fifo.closings
+      .filter(
+        (c) =>
+          c.accountId === wheelAccount &&
+          (c.instrument.symbol.startsWith("XYZ") || c.instrument.underlyingSymbol === "XYZ"),
+      )
+      .reduce((sum, c) => sum.plus(c.realized), new Decimal(0));
+    expect(s(orders)).toBe(s(lots));
+    // Positionen bleiben beim Einstand zum Strike
+    expect(a.fifo.closings.some((c) => c.outcome === "assigned" && !c.realized.isZero())).toBe(
+      true,
+    );
+  });
+
   it("beginnt die Historie beim manuellen Neubeginn", () => {
     const split = analyze({
       ...input,

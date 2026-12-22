@@ -1,6 +1,6 @@
 import { Decimal } from "@vtj/core";
 import { describe, expect, it } from "vitest";
-import { dividendRows, isDividend } from "./dividends";
+import { cashRowLabel, dividendRows, isDividend } from "./dividends";
 import type { Portfolio } from "./portfolio";
 
 const cash = (key: string, type: string, amount: string, extra: Record<string, unknown> = {}) => ({
@@ -39,5 +39,18 @@ describe("Dividenden in der Trade-Liste", () => {
     expect(june?.tax.toString()).toBe("-7.5");
     expect(june?.netCash.toString()).toBe("42.5");
     expect(june && isDividend(june)).toBe(true);
+  });
+
+  it("zeigt Kommissionsanpassungen als eigene Zeile", () => {
+    const rows = dividendRows(
+      portfolio([
+        cash("c1", "Commission Adjustments", "-0.2", { symbol: "TQQQ", conid: "72539702" }),
+        cash("c2", "Commission Adjustments", "-1", { conid: null, symbol: null }),
+      ]),
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ cashKind: "commission", symbol: "TQQQ" });
+    expect(rows[0]?.netCash.toString()).toBe("-0.2");
+    expect(rows[0] && cashRowLabel(rows[0])).toBe("Kommissionsanpassung");
   });
 });
