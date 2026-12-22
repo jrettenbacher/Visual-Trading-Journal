@@ -143,6 +143,16 @@ const cache = globalForCache.vtjPortfolio ?? new Map<string, CacheEntry>();
 globalForCache.vtjPortfolio = cache;
 const CACHE_SIZE = 8;
 
+/** Letzter Abruf der Handelsbestätigungen (vorläufige Trades). */
+async function lastConfirms(connectionIds: string[]): Promise<Date | null> {
+  if (connectionIds.length === 0) return null;
+  const [row] = await db
+    .select({ at: max(schema.flexConnection.lastConfirmAt) })
+    .from(schema.flexConnection)
+    .where(inArray(schema.flexConnection.id, connectionIds));
+  return row?.at ?? null;
+}
+
 async function lastImport(connectionIds: string[]): Promise<Date | null> {
   if (connectionIds.length === 0) return null;
   const [run] = await db
@@ -191,16 +201,17 @@ export const getPortfolio = requestCache(async (userId: string): Promise<Portfol
   const connectionIds = [
     ...new Set(selection.accounts.map((a) => a.flexConnectionId).filter((c) => c != null)),
   ];
-  const [imported, recomputed, starts] = await Promise.all([
+  const [imported, recomputed, starts, confirmed] = await Promise.all([
     lastImport(connectionIds),
     lastRecompute(accountIds),
     campaignStartsVersion(accountIds),
+    lastConfirms(connectionIds),
   ]);
   const methods = selection.accounts
     .map((a) => `${a.id}:${a.lotMethod}`)
     .sort()
     .join(",");
-  const version = `${imported?.toISOString() ?? "-"}|${recomputed?.toISOString() ?? "-"}|${starts}|${methods}`;
+  const version = `${imported?.toISOString() ?? "-"}|${recomputed?.toISOString() ?? "-"}|${starts}|${methods}|${confirmed?.toISOString() ?? "-"}`;
   const cacheKey = accountIds.join(",");
   let entry = cache.get(cacheKey);
   if (!entry || entry.version !== version) {

@@ -90,7 +90,7 @@ test("Registrierung, Pflicht-2FA und Login mit TOTP", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "IBKR-Verbindungen" })).toBeVisible();
   await page.getByLabel("Name").fill("E2E-Depot");
   await page.getByLabel("Flex-Token").fill("abc");
-  await page.getByLabel(/Query-ID/).fill("123456");
+  await page.getByLabel(/Query-ID der Activity/).fill("123456");
   await page.getByRole("button", { name: "Verbindung speichern" }).click();
   await expect(page.getByTestId("form-error")).toContainText("markierten Felder");
 

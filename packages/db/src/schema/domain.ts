@@ -50,7 +50,7 @@ export const flexConnection = pgTable(
     kind: flexConnectionKind("kind").notNull(),
     /** AES-256-GCM-verschlüsselter Token (Base64: IV | Ciphertext | Tag). Nie im Klartext. */
     tokenCiphertext: text("token_ciphertext"),
-    /** Query-IDs je Zweck, z. B. { "activity": "123456" }. */
+    /** Query-IDs je Zweck: { "activity": "123456", "tradeConfirm": "654321" } (Handelsbestätigungen optional). */
     queryIds: jsonb("query_ids").$type<Record<string, string>>().notNull().default({}),
     tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }),
     /** Bei Master-Verbindungen die Konto-ID des Masters (z. B. F1234567); Pflicht für kind = master. */
@@ -65,6 +65,10 @@ export const flexConnection = pgTable(
     lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
     /** Gesetzt, sobald die Historie seit Kontoeröffnung vollständig geladen ist. */
     backfillCompletedAt: timestamp("backfill_completed_at", { withTimezone: true }),
+    /** Letzter Abruf der Handelsbestätigungen (queryIds.tradeConfirm), ob erfolgreich steht in last_confirm_error. */
+    lastConfirmAt: timestamp("last_confirm_at", { withTimezone: true }),
+    /** Fehler beim letzten Abruf der Handelsbestätigungen; null, wenn er klappte. */
+    lastConfirmError: text("last_confirm_error"),
     ...timestamps,
   },
   (t) => [

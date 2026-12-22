@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 import { toCoreInput } from "./core-input.ts";
 import { readFixture } from "./fixtures.ts";
 import { parseFlexXml } from "./parser.ts";
+import { confirmAsTrade, parseTradeConfirmXml } from "./trade-confirm.ts";
 
 /**
  * Fixture-Tests des Rechenkerns: geparste Flex-Dateien → Rechenkern →
@@ -401,5 +402,62 @@ describe("Fixture lot-methods (FIFO und LOFO je Depot)", () => {
   it("der Abgleich mit IBKR bleibt auch bei LOFO bei FIFO", () => {
     expect(lofo.reconciliation.ok).toBe(true);
     expect(lofo.reconciliation.realized).toEqual([]);
+  });
+});
+
+describe("Fixture trade-confirms (vorläufige Ausführungen des laufenden Tages)", () => {
+  const report = parseFlexXml(readFixture("synthetic/lot-methods.xml"));
+  const tcf = parseTradeConfirmXml(readFixture("synthetic/trade-confirms.xml"));
+  const statement = report.statements[0];
+  if (!statement) throw new Error("Fixture ohne FlexStatement");
+  const input = toCoreInput({
+    ...report,
+    statements: [
+      {
+        ...statement,
+        provisionalTrades: tcf.confirms.map((c) => confirmAsTrade(c.key, c.raw, "1")),
+      },
+    ],
+  });
+  const a = analyze(input);
+
+  it("liest nur Ausführungen, Feldnamen wie in der Kontoumsatz-Query", () => {
+    expect(tcf.skipped).toBe(2);
+    expect(tcf.confirms.map((c) => c.key)).toEqual([
+      "5400000010",
+      "5400000011",
+      "5400000012",
+      "5400000006",
+    ]);
+    const t = confirmAsTrade("5400000011", tcf.confirms[1]?.raw ?? {});
+    // Menge im Vorzeichen von Buy/Sell, Code → Eröffnung/Schließung und Notes
+    expect(t.quantity).toBe("-40");
+    expect(t.tradePrice).toBe("58");
+    expect(t.ibCommission).toBe("-1");
+    expect(t.ibOrderID).toBe("7400000010");
+    expect(t.openCloseIndicator).toBe("C");
+    expect(t.notes).toBe("P");
+  });
+
+  it("übernimmt nur Bestätigungen, die die Tagesabrechnung noch nicht enthält", () => {
+    const provisional = input.executions.filter((e) => e.provisional).map((e) => e.key);
+    expect(provisional).toEqual(["5400000010", "5400000011", "5400000012"]);
+    expect(input.executions.find((e) => e.key === "5400000006")?.provisional).toBeUndefined();
+  });
+
+  it("schließt die Positionen und fasst Teilausführungen zu einer Order zusammen", () => {
+    expect(a.fifo.openLots).toEqual([]);
+    const order = a.orders.find((o) => o.orderId === "7400000010");
+    expect(s(order?.quantity)).toBe("-100");
+    expect(order?.partial).toBe(true);
+    // FIFO: 5.798 − 4.001 (Lot zu 40 $)
+    expect(s(order?.realized)).toBe("1797");
+    const put = a.orders.find((o) => o.orderId === "7400000012");
+    // Put zu 2 $: 199 − 51
+    expect(s(put?.realized)).toBe("148");
+  });
+
+  it("der Abgleich vergleicht nur mit der letzten Tagesabrechnung", () => {
+    expect(a.reconciliation.ok).toBe(true);
   });
 });

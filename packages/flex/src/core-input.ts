@@ -12,7 +12,7 @@ import {
   type PositionTransfer,
   type SplitInput,
 } from "@vtj/core";
-import type { FlexReport, FlexStatement, Instrument } from "./parser.ts";
+import type { FlexReport, FlexStatement, Instrument, Trade } from "./parser.ts";
 
 /**
  * Adapter vom Flex-Parser zum Eingabemodell des Rechenkerns. Mehrere
@@ -100,9 +100,16 @@ export function toCoreInput(reports: FlexReport | readonly FlexReport[]): CoreIn
       const baseCcy = accounts.get(accountId)?.baseCurrency ?? "USD";
       const known = new Map(s.instruments.map((i) => [i.conid, i]));
 
-      for (const t of s.trades) {
+      const tradeRows: [Trade, boolean][] = [
+        ...s.trades.map((t): [Trade, boolean] => [t, false]),
+        ...(s.provisionalTrades ?? []).map((t): [Trade, boolean] => [t, true]),
+      ];
+      for (const [t, provisional] of tradeRows) {
         if (t.levelOfDetail && t.levelOfDetail !== "EXECUTION") continue;
         if (t.quantity == null) continue;
+        // Vorläufige Ausführung (Handelsbestätigung) nur, solange die
+        // Tagesabrechnung sie nicht schon enthält.
+        if (provisional && executions.has(`${accountId}|${t.key}`)) continue;
         const instrument = instrumentRef(t, known, baseCcy);
         const proceeds = dec(t.proceeds);
         const commission = dec(t.ibCommission);
@@ -144,6 +151,7 @@ export function toCoreInput(reports: FlexReport | readonly FlexReport[]): CoreIn
             .filter(Boolean),
           transactionType: t.transactionType,
           ibkrRealized: decOrNull(t.fifoPnlRealized),
+          ...(provisional ? { provisional: true } : {}),
         });
       }
 

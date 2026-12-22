@@ -2,7 +2,7 @@ import { createDb, createPool, requireDatabaseUrl, schema } from "@vtj/db";
 import { runMigrations } from "@vtj/db/migrate";
 import { connectionsWithoutCheck, recomputeConnection } from "./core/recompute.ts";
 import { importFiles } from "./flex/import-file.ts";
-import { enqueueDueDailyImports } from "./flex/schedule.ts";
+import { enqueueDueConfirmImports, enqueueDueDailyImports } from "./flex/schedule.ts";
 import { QUEUES } from "./jobs.ts";
 import { restoreProduction, runBackup, runRestoreTest } from "./ops/backup.ts";
 import { BlobContainer, ManagedIdentityToken } from "./ops/blob.ts";
@@ -49,6 +49,9 @@ async function main(command: string | undefined, args: string[]): Promise<void> 
         await waitForJobs(worker.boss, [{ queue: QUEUES.heartbeat, id }]);
         const daily = await enqueueDueDailyImports(worker.db, worker.boss);
         if (daily.length > 0) console.log(`${daily.length} tägliche Importe angelegt`);
+        const confirms = await enqueueDueConfirmImports(worker.db, worker.boss);
+        if (confirms.length > 0)
+          console.log(`${confirms.length} Abrufe der Handelsbestätigungen angelegt`);
         await waitForQueueIdle(worker.db, QUEUES.flexSync, RUN_ONCE_MAX_MS);
         // Depots, die noch nie gerechnet wurden (z. B. Daten aus der Zeit vor M2).
         for (const id of await connectionsWithoutCheck(worker.db)) {
@@ -68,9 +71,9 @@ async function main(command: string | undefined, args: string[]): Promise<void> 
       await worker.boss.send(QUEUES.heartbeat, { trigger: "serve" });
       // Lokal: alle 10 Minuten prüfen, ob der tägliche Import fällig ist.
       const tick = () =>
-        enqueueDueDailyImports(worker.db, worker.boss).catch((err: unknown) =>
-          console.error("Planung täglicher Importe", err),
-        );
+        enqueueDueDailyImports(worker.db, worker.boss)
+          .then(() => enqueueDueConfirmImports(worker.db, worker.boss))
+          .catch((err: unknown) => console.error("Planung täglicher Importe", err));
       await tick();
       const timer = setInterval(tick, 10 * 60_000);
       console.log("Worker läuft");

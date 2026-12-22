@@ -16,6 +16,7 @@ import {
 } from "@vtj/flex";
 import { and, eq, inArray, max, min } from "drizzle-orm";
 import { type RecomputeResult, recomputeConnection } from "../core/recompute.ts";
+import { type ConfirmResult, syncTradeConfirms } from "./confirms.ts";
 import { finishRun, IngestError, ingestStatement } from "./ingest.ts";
 
 /**
@@ -37,6 +38,11 @@ import { finishRun, IngestError, ingestStatement } from "./ingest.ts";
  * vor der ersten Buchung) bricht den Backfill nicht ab: der Block wird einmal
  * halbiert neu versucht, Hälften ohne Bericht werden protokolliert, die
  * übrigen Blöcke laufen weiter, und an der Verbindung steht ein Hinweis.
+ *
+ * confirms: nur die Handelsbestätigungen des laufenden Tages (queryIds.tradeConfirm);
+ *           ändert weder Status noch letzten Import der Verbindung. Nach jedem
+ *           täglichen Import laufen sie zusätzlich mit, damit Abgedecktes
+ *           verschwindet.
  *
  * Fehler, bei denen ein neuer Versuch nichts bringt (Token abgelaufen, falsche
  * Query, kaputte Datei), werden an der Verbindung vermerkt und beenden den Job
@@ -66,6 +72,8 @@ export interface SyncResult {
   /** Ergebnis der Neuberechnung (Lots, Kampagnen, Abgleich) nach dem Import. */
   recompute?: RecomputeResult;
   recomputeError?: string;
+  /** Handelsbestätigungen, falls eine Query-ID dafür hinterlegt ist. */
+  confirms?: ConfirmResult;
 }
 
 const OVERLAP_DAYS = 5;
@@ -102,10 +110,12 @@ export async function runFlexSync(deps: SyncDeps, job: FlexSyncJob): Promise<Syn
     return { imported: [], skipped: [] };
   }
 
-  await deps.db
-    .update(schema.flexConnection)
-    .set({ lastAttemptAt: new Date() })
-    .where(eq(schema.flexConnection.id, connection.id));
+  if (job.mode !== "confirms") {
+    await deps.db
+      .update(schema.flexConnection)
+      .set({ lastAttemptAt: new Date() })
+      .where(eq(schema.flexConnection.id, connection.id));
+  }
 
   const queryId = connection.queryIds.activity;
   if (!connection.tokenCiphertext || !queryId) {
@@ -121,6 +131,10 @@ export async function runFlexSync(deps: SyncDeps, job: FlexSyncJob): Promise<Syn
       "token-key",
       "Token lässt sich nicht entschlüsseln (TOKEN_ENCRYPTION_KEY geändert?). Bitte den Token neu eingeben.",
     );
+  }
+  if (job.mode === "confirms") {
+    const confirms = await syncTradeConfirms(deps, connection, token);
+    return { imported: [], skipped: [], ...(confirms ? { confirms } : {}) };
   }
   const yesterday = addDays((deps.today ?? todayInBerlin)(), -1);
 
@@ -219,6 +233,8 @@ export async function runFlexSync(deps: SyncDeps, job: FlexSyncJob): Promise<Syn
     result.recomputeError = (err as Error).message;
     log(`Flex ${connection.label}: Neuberechnung fehlgeschlagen: ${result.recomputeError}`);
   }
+  const confirms = await syncTradeConfirms(deps, connection, token);
+  if (confirms) result.confirms = confirms;
   return result;
 }
 

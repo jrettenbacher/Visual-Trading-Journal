@@ -278,6 +278,29 @@ test("Depot, Positionen, Trades und Bar mit importierten Daten", async ({ page }
   await page.goto("/trades");
   await expect(page.getByTestId("order-table")).toContainText("Realisiert (LOFO)");
   await expect(page.getByTestId("order-table")).toContainText("1.998,00");
+
+  // Handelsbestätigungen des laufenden Tages erscheinen als vorläufige Trades
+  execFileSync(
+    "pnpm",
+    [
+      "--filter",
+      "@vtj/worker",
+      "exec",
+      "tsx",
+      "src/index.ts",
+      "import-file",
+      email,
+      resolve(root, "fixtures/flex/synthetic/trade-confirms.xml"),
+    ],
+    { cwd: root, env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: "inherit" },
+  );
+  await page.reload();
+  const provisional = page.getByTestId("provisional");
+  await expect(provisional).toHaveCount(2);
+  await expect(
+    page.getByTestId("order-table").locator("tr", { has: provisional }).first(),
+  ).toContainText("LOT");
+  await shot(page, "trades-vorlaeufig");
   await page.getByLabel("Depot", { exact: true }).selectOption({ label: "Alle Depots" });
 
   // Menü Ansicht: Beträge verstecken, bleibt nach dem Neuladen

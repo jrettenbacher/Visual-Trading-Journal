@@ -96,6 +96,14 @@ export function NewConnectionForm() {
         error={fe.queryId}
         required
       />
+      <Input
+        label="Query-ID der Handelsbestätigungen (optional)"
+        name="confirmQueryId"
+        inputMode="numeric"
+        defaultValue={v.confirmQueryId}
+        error={fe.confirmQueryId}
+        hint={CONFIRM_HINT}
+      />
       {kind === "master" ? (
         <Input
           label="Konto-ID des Masters"
@@ -199,10 +207,14 @@ export function ReplaceTokenForm({ connectionId }: { connectionId: string }) {
   );
 }
 
+const CONFIRM_HINT =
+  "Handelsbestätigungs-Flex-Query mit Zeitraum „Heute“: Trades des laufenden Tages erscheinen werktags ab 15:30 Uhr alle 30 Minuten vorläufig.";
+
 export interface EditableConnection {
   id: string;
   label: string;
   queryId: string;
+  confirmQueryId: string;
   historyStart: string | null;
   tokenExpiresAt: string | null;
 }
@@ -235,6 +247,14 @@ export function EditConnectionForm({
           defaultValue={connection.queryId}
           error={fe.queryId}
           required
+        />
+        <Input
+          label="Query-ID der Handelsbestätigungen (optional)"
+          name="confirmQueryId"
+          inputMode="numeric"
+          defaultValue={connection.confirmQueryId}
+          error={fe.confirmQueryId}
+          hint={CONFIRM_HINT}
         />
         <Input
           label="Historie ab"

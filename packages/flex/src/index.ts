@@ -7,3 +7,4 @@ export * from "./jobs.ts";
 export * from "./parser.ts";
 export * from "./rate-limit.ts";
 export * from "./token-crypto.ts";
+export * from "./trade-confirm.ts";

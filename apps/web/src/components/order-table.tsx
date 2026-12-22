@@ -48,7 +48,7 @@ export interface CampaignStartOption {
 
 const HINTS = {
   aktion:
-    "Buy/Sell mit ↗ eröffnend, ↘ schließend, ↕ beides; ⑂ Teilausführungen (aufklappbar). Verfallen, Zugeteilt und Ausgeübt sind Buchungen von IBKR. Dividenden: Cashflow netto, Quellensteuer unter Gebühren.",
+    "Buy/Sell mit ↗ eröffnend, ↘ schließend, ↕ beides; ⑂ Teilausführungen (aufklappbar). „vorläufig“: Trade von heute aus der Handelsbestätigung, bis die Tagesabrechnung ihn liefert. Verfallen, Zugeteilt und Ausgeübt sind Buchungen von IBKR. Dividenden: Cashflow netto, Quellensteuer unter Gebühren.",
   cashflow: "Netto-Zu- bzw. -Abfluss der Order nach Gebühren in Handelswährung",
   gebuehren: "Gebühren der Order und je Aktie (Gebühren / (Kontrakte × Multiplikator))",
   rendite:
@@ -109,6 +109,15 @@ function ActionCell({ o }: { o: OrderRow }) {
       {o.partial ? (
         <span className="text-muted" title={`${o.executions.length} Teilausführungen`}>
           ⑂
+        </span>
+      ) : null}
+      {o.executions.some((e) => e.provisional) ? (
+        <span
+          data-testid="provisional"
+          className="rounded border border-warning/40 bg-warning/10 px-1 text-[10px] text-warning"
+          title="Aus der Handelsbestätigung des laufenden Tages. Wird durch die Tagesabrechnung von IBKR ersetzt; bis dahin ohne Tageskurs und nicht im Abgleich."
+        >
+          vorläufig
         </span>
       ) : null}
     </span>

@@ -1,5 +1,17 @@
 import { z } from "zod";
 
+/** Optionale Query-ID der Handelsbestätigungs-Flex-Query (leer = keine). */
+const confirmQueryId = z
+  .string()
+  .optional()
+  .transform((v) => (v?.trim() ? v.trim() : null))
+  .pipe(
+    z
+      .string()
+      .regex(/^\d{3,12}$/, "Die Query-ID ist eine Zahl (Client Portal → Flex Queries)")
+      .nullable(),
+  );
+
 /** Eingaben beim Anlegen einer Flex-Verbindung. */
 export const connectionInputSchema = z
   .object({
@@ -13,6 +25,7 @@ export const connectionInputSchema = z
       .string()
       .trim()
       .regex(/^\d{3,12}$/, "Die Query-ID ist eine Zahl (Client Portal → Flex Queries)"),
+    confirmQueryId,
     masterAccountId: z
       .string()
       .trim()
@@ -59,6 +72,7 @@ export function parseConnectionInput(form: FormData) {
     kind: get("kind"),
     token: get("token") ?? "",
     queryId: get("queryId") ?? "",
+    confirmQueryId: get("confirmQueryId"),
     masterAccountId: get("masterAccountId"),
     historyStart: get("historyStart"),
     tokenExpiresAt: get("tokenExpiresAt"),
@@ -72,6 +86,7 @@ export const connectionEditSchema = z.object({
     .string()
     .trim()
     .regex(/^\d{3,12}$/, "Die Query-ID ist eine Zahl (Client Portal → Flex Queries)"),
+  confirmQueryId,
   historyStart: z
     .string()
     .optional()
@@ -92,6 +107,7 @@ export function parseConnectionEdit(form: FormData) {
   return connectionEditSchema.safeParse({
     label: get("label") ?? "",
     queryId: get("queryId") ?? "",
+    confirmQueryId: get("confirmQueryId"),
     historyStart: get("historyStart"),
     tokenExpiresAt: get("tokenExpiresAt"),
   });

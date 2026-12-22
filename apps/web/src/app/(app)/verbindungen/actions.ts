@@ -18,6 +18,19 @@ export interface ActionState {
   values?: Record<string, string>;
 }
 
+/** Query-IDs je Zweck; ohne Handelsbestätigungs-Query entfällt der Eintrag. */
+function queryIdsOf(
+  current: Record<string, string>,
+  input: { queryId: string; confirmQueryId: string | null },
+): Record<string, string> {
+  const { tradeConfirm: _, ...rest } = current;
+  return {
+    ...rest,
+    activity: input.queryId,
+    ...(input.confirmQueryId ? { tradeConfirm: input.confirmQueryId } : {}),
+  };
+}
+
 /** Legt eine Flex-Verbindung an und startet das Laden der Historie. */
 export async function createConnection(_prev: ActionState, form: FormData): Promise<ActionState> {
   const session = await requireUser();
@@ -33,6 +46,7 @@ export async function createConnection(_prev: ActionState, form: FormData): Prom
       "label",
       "kind",
       "queryId",
+      "confirmQueryId",
       "masterAccountId",
       "historyStart",
       "tokenExpiresAt",
@@ -51,7 +65,7 @@ export async function createConnection(_prev: ActionState, form: FormData): Prom
       label: input.label,
       kind: input.kind,
       tokenCiphertext: encryptToken(input.token, tokenKeyFromEnv()),
-      queryIds: { activity: input.queryId },
+      queryIds: queryIdsOf({}, input),
       masterAccountId: input.masterAccountId,
       historyStart: input.historyStart,
       tokenExpiresAt: input.tokenExpiresAt ? new Date(`${input.tokenExpiresAt}T00:00:00Z`) : null,
@@ -148,11 +162,12 @@ export async function updateConnection(_prev: ActionState, form: FormData): Prom
 
   const historyChanged = current.historyStart !== input.historyStart;
   const queryChanged = current.queryIds.activity !== input.queryId;
+  const confirmChanged = (current.queryIds.tradeConfirm ?? null) !== input.confirmQueryId;
   await db
     .update(schema.flexConnection)
     .set({
       label: input.label,
-      queryIds: { ...current.queryIds, activity: input.queryId },
+      queryIds: queryIdsOf(current.queryIds, input),
       historyStart: input.historyStart,
       tokenExpiresAt: input.tokenExpiresAt ? new Date(`${input.tokenExpiresAt}T00:00:00Z`) : null,
       ...(historyChanged || queryChanged
@@ -168,10 +183,12 @@ export async function updateConnection(_prev: ActionState, form: FormData): Prom
   await db.insert(schema.auditLog).values({
     userId: session.user.id,
     action: "flex.connection.updated",
-    detail: { connectionId: id, historyChanged, queryChanged },
+    detail: { connectionId: id, historyChanged, queryChanged, confirmChanged },
   });
   if (historyChanged || queryChanged) {
     await enqueueFlexSync({ connectionId: id, mode: "backfill", trigger: "user" });
+  } else if (confirmChanged && input.confirmQueryId) {
+    await enqueueFlexSync({ connectionId: id, mode: "confirms", trigger: "user" });
   }
   revalidatePath("/verbindungen");
   return {
