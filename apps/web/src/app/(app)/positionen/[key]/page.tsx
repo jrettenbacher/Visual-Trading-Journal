@@ -5,6 +5,7 @@ import { type CampaignStartOption, OrderTable } from "@/components/order-table";
 import {
   Amount,
   EmptyState,
+  EstimatedLevel,
   InstrumentPill,
   OptionStatsBadges,
   Pct,
@@ -14,6 +15,7 @@ import {
   Tabs,
 } from "@/components/ui";
 import { fmtDaysUntil, fmtShortDate } from "@/lib/format";
+import { indexLevelOf, loadFundQuotes } from "@/lib/index-level";
 import { loadJournal } from "@/lib/journal-db";
 import { getPortfolio } from "@/lib/portfolio";
 import { requireUser } from "@/lib/session";
@@ -40,9 +42,10 @@ export default async function PositionDetailPage({
   const { key: rawKey } = await params;
   const key = decodeURIComponent(rawKey);
   const sp = await searchParams;
-  const [p, journal] = await Promise.all([
+  const [p, journal, quotes] = await Promise.all([
     getPortfolio(session.user.id),
     loadJournal(session.user.id),
+    loadFundQuotes(),
   ]);
   if (!p) {
     return (
@@ -77,6 +80,8 @@ export default async function PositionDetailPage({
   }
 
   const mark = campaigns.map((c) => (c.status === "open" ? markOf(p, c) : undefined)).find(Boolean);
+  const level =
+    !mark && campaigns.some((c) => c.status === "open") ? indexLevelOf(symbol, quotes) : null;
 
   return (
     <>
@@ -88,6 +93,10 @@ export default async function PositionDetailPage({
           {mark ? (
             <span className="text-muted">
               / <Amount value={mark.price} currency={newest.currency} colored={false} />
+            </span>
+          ) : level ? (
+            <span className="text-muted">
+              / <EstimatedLevel level={level} />
             </span>
           ) : null}
         </h2>

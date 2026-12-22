@@ -36,6 +36,17 @@ async function cleanup() {
   await pool.query(`delete from broker_account where user_id in (${users})`, [emails]);
   await pool.query(`delete from "user" where email = any($1)`, [emails]);
   await pool.query(`delete from rate_limit`);
+  await pool.query(`delete from market_quote`);
+  await pool.end();
+}
+
+/** Legt den Kurs des Fonds IWM ab, den sonst der Worker von Twelve Data holt. */
+async function setFundQuote(price: string) {
+  const pool = new pg.Pool({ connectionString: databaseUrl });
+  await pool.query(
+    `insert into market_quote (symbol, price, currency, quoted_at) values ('IWM', $1, 'USD', now())`,
+    [price],
+  );
   await pool.end();
 }
 
@@ -112,6 +123,14 @@ test("Depot, Positionen, Trades und Bar mit importierten Daten", async ({ page }
   const diffs = page.getByTestId("ibkr-diffs");
   await expect(diffs).toContainText("weicht vom letzten IBKR-Bericht");
   await expect(diffs).toContainText("2 Optionen ohne Verfallsbuchung als verfallen angenommen");
+
+  // Indexstand: ohne Fondskurs leer, mit Kurs genähert
+  await expect(open.getByTestId("index-level")).toHaveCount(0);
+  await setFundQuote("267.59");
+  await page.reload();
+  const level = open.locator("tr", { hasText: "RUT" }).first().getByTestId("index-level");
+  await expect(level).toContainText("2.691,96");
+  await expect(level).toHaveAttribute("title", /Näherung.*IWM/);
 
   // Journal: Risikoklasse und Branche je Basiswert
   const rutRow = open.locator("tr", { hasText: "RUT" }).first();

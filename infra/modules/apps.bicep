@@ -11,6 +11,8 @@ param allowedSignupEmails string
 param identityClientId string
 param backupStorageAccount string
 param backupContainer string
+@description('Liegt der Schlüssel für die Fondskurse (Twelve Data) im Key Vault?')
+param fundQuotesEnabled bool = false
 @description('Cron in UTC. Alle 10 Minuten: arbeitet angeforderte Importe ab; der tägliche Import startet ab 07:30 Uhr deutscher Zeit einmal je Verbindung.')
 param workerSchedule string = '*/10 * * * *'
 @description('Cron in UTC für die tägliche Datenbanksicherung.')
@@ -48,6 +50,18 @@ var commonEnv = [
   { name: 'DATABASE_URL', secretRef: 'database-url' }
   { name: 'TOKEN_ENCRYPTION_KEY', secretRef: 'token-encryption-key' }
 ]
+
+// Nur der Worker ruft Fondskurse ab; ohne Schlüssel entfällt der Abruf.
+var workerSecrets = concat(kvSecrets, fundQuotesEnabled ? [
+  {
+    name: 'twelve-data-api-key'
+    keyVaultUrl: '${keyVaultUri}secrets/twelve-data-api-key'
+    identity: identityId
+  }
+] : [])
+var workerEnv = concat(commonEnv, fundQuotesEnabled ? [
+  { name: 'TWELVE_DATA_API_KEY', secretRef: 'twelve-data-api-key' }
+] : [])
 
 // Sicherung und Wiederherstellungstest brauchen nur die Datenbank und den Storage Account.
 var backupSecrets = [kvSecrets[0]]
@@ -127,7 +141,7 @@ resource workerJob 'Microsoft.App/jobs@2024-03-01' = {
       replicaTimeout: 3600
       replicaRetryLimit: 1
       registries: registries
-      secrets: kvSecrets
+      secrets: workerSecrets
     }
     template: {
       containers: [
@@ -136,7 +150,7 @@ resource workerJob 'Microsoft.App/jobs@2024-03-01' = {
           image: workerImage
           args: ['run-once']
           resources: { cpu: json('0.5'), memory: '1Gi' }
-          env: commonEnv
+          env: workerEnv
         }
       ]
     }

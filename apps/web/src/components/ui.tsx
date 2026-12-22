@@ -2,6 +2,7 @@ import type { Decimal, OptionKind } from "@vtj/core";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { fmtMoney, fmtNumber, fmtPercent, toneOf } from "@/lib/format";
+import type { IndexLevel } from "@/lib/index-level";
 
 const TONE_CLASS = { gain: "text-gain", loss: "text-loss", neutral: "" } as const;
 
@@ -32,6 +33,19 @@ export function Amount({
           ⚡
         </span>
       ) : null}
+    </span>
+  );
+}
+
+/** Genäherter Indexstand mit "≈" und Erklärung im Tooltip. */
+export function EstimatedLevel({ level }: { level: IndexLevel }) {
+  return (
+    <span
+      className="cursor-help whitespace-nowrap text-muted"
+      title={level.hint}
+      data-testid="index-level"
+    >
+      ≈ {fmtMoney(level.value, level.currency)}
     </span>
   );
 }

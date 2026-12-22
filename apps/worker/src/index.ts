@@ -8,6 +8,7 @@ import { restoreProduction, runBackup, runRestoreTest } from "./ops/backup.ts";
 import { BlobContainer, ManagedIdentityToken } from "./ops/blob.ts";
 import { reportConnectionWarnings } from "./ops/checks.ts";
 import { emitOps, errorMessage, OPS_EVENTS } from "./ops/events.ts";
+import { refreshQuotes } from "./quotes/refresh.ts";
 import { startWorker, waitForJobs, waitForQueueIdle } from "./worker.ts";
 
 /** Container Apps Job hat 60 Minuten; Backfills halten nach 45 Minuten zwischen zwei Blöcken an. */
@@ -59,6 +60,8 @@ async function main(command: string | undefined, args: string[]): Promise<void> 
           console.log(`Verbindung ${id} neu berechnet`);
         }
         await reportConnectionWarnings(worker.db);
+        const quotes = await refreshQuotes(worker.db, process.env.TWELVE_DATA_API_KEY);
+        if (quotes > 0) console.log(`${quotes} Fondskurse aktualisiert`);
         emitOps(OPS_EVENTS.workerRun, { dailyImports: daily.length });
         console.log("Alle Jobs erledigt");
       } finally {
@@ -73,6 +76,7 @@ async function main(command: string | undefined, args: string[]): Promise<void> 
       const tick = () =>
         enqueueDueDailyImports(worker.db, worker.boss)
           .then(() => enqueueDueConfirmImports(worker.db, worker.boss))
+          .then(() => refreshQuotes(worker.db, process.env.TWELVE_DATA_API_KEY))
           .catch((err: unknown) => console.error("Planung täglicher Importe", err));
       await tick();
       const timer = setInterval(tick, 10 * 60_000);

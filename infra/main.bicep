@@ -58,6 +58,10 @@ param betterAuthSecret string
 @description('32-Byte-Schlüssel (Hex) für die Verschlüsselung der Flex-Tokens.')
 param tokenEncryptionKey string
 
+@secure()
+@description('API-Schlüssel von Twelve Data für die Näherung der Indexstände. Leer = kein Abruf.')
+param twelveDataApiKey string = ''
+
 var prefix = 'vtj-${environmentName}'
 var suffix = uniqueString(resourceGroup().id)
 var postgresServerName = '${prefix}-pg-${suffix}'
@@ -171,6 +175,12 @@ resource secretTokenKey 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   properties: { value: tokenEncryptionKey }
 }
 
+resource secretTwelveData 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (!empty(twelveDataApiKey)) {
+  parent: vault
+  name: 'twelve-data-api-key'
+  properties: { value: twelveDataApiKey }
+}
+
 var kvSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
 resource kvSecretsUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   scope: vault
@@ -204,7 +214,7 @@ resource appsEnv 'Microsoft.App/managedEnvironments@2024-03-01' = {
 
 module apps 'modules/apps.bicep' = if (deployApps) {
   name: 'apps'
-  dependsOn: [acrPull, kvSecretsUser, secretDatabaseUrl, secretAuth, secretTokenKey]
+  dependsOn: [acrPull, kvSecretsUser, secretDatabaseUrl, secretAuth, secretTokenKey, secretTwelveData]
   params: {
     location: location
     prefix: prefix
@@ -217,6 +227,7 @@ module apps 'modules/apps.bicep' = if (deployApps) {
     identityClientId: identity.properties.clientId
     backupStorageAccount: backupStorage.outputs.accountName
     backupContainer: backupStorage.outputs.containerName
+    fundQuotesEnabled: !empty(twelveDataApiKey)
   }
 }
 

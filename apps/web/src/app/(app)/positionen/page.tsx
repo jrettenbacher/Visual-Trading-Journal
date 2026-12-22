@@ -17,6 +17,7 @@ import { HintTh, SortTh } from "@/components/sort-header";
 import {
   Amount,
   EmptyState,
+  EstimatedLevel,
   ExportLink,
   Hint,
   OptionStatsBadges,
@@ -31,6 +32,7 @@ import {
 } from "@/components/ui";
 import { filterClosedPositions } from "@/lib/closed-positions";
 import { fmtDate, fmtDaysUntil, fmtQuantity, fmtRelativeDate, fmtTime } from "@/lib/format";
+import { indexLevelOf, loadFundQuotes } from "@/lib/index-level";
 import { LIMITS } from "@/lib/journal";
 import { loadJournal } from "@/lib/journal-db";
 import {
@@ -76,9 +78,10 @@ export default async function OpenPositionsPage({
   const filters = { q: str(sp.q), risiko: str(sp.risiko), branche: str(sp.branche) };
   const q = filters.q;
   const days = RECENT_DAYS.includes(Number(str(sp.tage))) ? Number(str(sp.tage)) : 7;
-  const [p, journal] = await Promise.all([
+  const [p, journal, quotes] = await Promise.all([
     getPortfolio(session.user.id),
     loadJournal(session.user.id),
+    loadFundQuotes(),
   ]);
   if (!p) {
     return (
@@ -158,6 +161,7 @@ export default async function OpenPositionsPage({
     const h = c.history;
     const legs = legTotals(c);
     const m = markOf(p, c);
+    const level = m ? null : indexLevelOf(c.symbol, quotes);
     const stockValue = m?.value ?? null;
     const cv = (v: Decimal | null) => (v == null ? null : conv(v, c.currency).toString());
     values[c.id] = {
@@ -265,6 +269,10 @@ export default async function OpenPositionsPage({
             <>
               <Amount value={stockValue} currency={ccyC} /> /{" "}
               <Amount value={m.price} currency={ccyC} />
+            </>
+          ) : level ? (
+            <>
+              <span className="text-muted">- /</span> <EstimatedLevel level={level} />
             </>
           ) : (
             <span className="text-muted">- / -</span>
@@ -487,7 +495,7 @@ export default async function OpenPositionsPage({
                   column="wert"
                   align="right"
                   first="desc"
-                  hint="Marktwert der Aktien und Kurs laut letztem IBKR-Positionsbericht; bei Index-Optionen der Indexstand"
+                  hint="Marktwert der Aktien und Kurs laut letztem IBKR-Positionsbericht; bei Index-Optionen (RUT, SPX) der genäherte Indexstand (≈) aus dem Kurs eines Indexfonds"
                   {...sh}
                 />
                 <SortTh
