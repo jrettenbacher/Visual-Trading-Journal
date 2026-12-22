@@ -57,9 +57,15 @@ export function analyze(input: CoreInput): Analysis {
       .filter((p) => p.positionValue != null && latest.get(p.accountId) === p.reportDate)
       .map((p) => [`${p.accountId}|${p.instrument.conid}`, p.positionValue ?? p.quantity]),
   );
+  // Trade-Liste wie IBKR und die Referenz-App: Prämien zugeteilter Optionen
+  // stecken im Einstand bzw. Erlös der Aktie. Positionen und Kampagnen
+  // rechnen weiter mit dem Einstand zum Strike.
+  const tradeFifo = runFifo(executions, input.positionTransfers, splits, methods, {
+    premiumIntoStock: true,
+  });
   return {
     fifo,
-    orders: groupOrders(executions, fifo.effects),
+    orders: groupOrders(executions, tradeFifo.effects),
     campaigns: buildCampaigns({
       executions,
       transfers: input.positionTransfers,

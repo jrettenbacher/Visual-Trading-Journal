@@ -30,7 +30,15 @@ import {
   th,
 } from "@/components/ui";
 import { filterClosedPositions } from "@/lib/closed-positions";
-import { fmtDate, fmtDaysUntil, fmtQuantity, fmtRelativeDate, fmtTime } from "@/lib/format";
+import { dividendRows, type TradeItem } from "@/lib/dividends";
+import {
+  displayDate,
+  fmtDate,
+  fmtDaysUntil,
+  fmtQuantity,
+  fmtRelativeDate,
+  fmtTime,
+} from "@/lib/format";
 import { LIMITS } from "@/lib/journal";
 import { loadJournal } from "@/lib/journal-db";
 import {
@@ -231,7 +239,7 @@ export default async function OpenPositionsPage({
           </span>
         </td>
         <td className={td}>
-          {fmtRelativeDate(c.lastDate, t)}
+          {fmtRelativeDate(displayDate(c.lastDateTime, c.lastDate), t)}
           {c.lastDate >= addDays(t, -1) ? `, ${fmtTime(c.lastDateTime)}` : ""}
         </td>
         <td className={td}>{c.nextExpiry ? fmtDaysUntil(c.nextExpiry, t) : ""}</td>
@@ -320,9 +328,14 @@ export default async function OpenPositionsPage({
   const since = addDays(t, -days);
   const orderCols = orderColumns(p, journal);
   const recentSort = parseSort(str(sp.tsort), orderCols, ORDER_DEFAULT);
-  const recent = p.analysis.orders.filter(
-    (o) => p.ibkrIds.has(o.accountId) && o.date > since && o.instrument.assetCategory !== "CASH",
-  );
+  // Wie die Trade-Liste mit Dividenden und Kommissionsanpassungen; der Tag vor
+  // genau `days` Tagen zählt mit (wie in der Referenz).
+  const recent: TradeItem[] = [
+    ...p.analysis.orders.filter(
+      (o) => p.ibkrIds.has(o.accountId) && o.date >= since && o.instrument.assetCategory !== "CASH",
+    ),
+    ...dividendRows(p).filter((d) => d.date >= since),
+  ];
 
   return (
     <>

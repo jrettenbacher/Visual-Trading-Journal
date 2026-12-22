@@ -10,6 +10,8 @@ import type { Portfolio } from "./portfolio";
  */
 export interface DividendRow {
   kind: "dividend";
+  /** Dividende oder Kommissionsanpassung (wie in der Referenz als eigene Zeile). */
+  cashKind: "dividend" | "commission";
   key: string;
   /** Journal-Schlüssel der Bar-Buchung (noteKey "cash"). */
   refKey: string;
@@ -32,6 +34,10 @@ export function isDividend(item: TradeItem): item is DividendRow {
   return (item as DividendRow).kind === "dividend";
 }
 
+export function cashRowLabel(d: DividendRow): string {
+  return d.cashKind === "commission" ? "Kommissionsanpassung" : "Dividende";
+}
+
 const ZERO = new Decimal(0);
 
 export function dividendRows(p: Portfolio): DividendRow[] {
@@ -52,6 +58,25 @@ export function dividendRows(p: Portfolio): DividendRow[] {
       taxes.push({ group, amount: t.amount });
       continue;
     }
+    if (category === "commission-adjustment" && (t.conid || t.symbol)) {
+      rows.set(`fee|${t.key}`, {
+        kind: "dividend",
+        cashKind: "commission",
+        key: `fee:${t.accountId}|${t.key}`,
+        refKey: cashRefKey(t.accountId, t.key),
+        accountId: t.accountId,
+        date: t.date,
+        dateTime: t.dateTime,
+        symbol: t.symbol ?? t.description ?? "Kommissionsanpassung",
+        conid: t.conid,
+        currency: t.currency,
+        gross: t.amount,
+        tax: ZERO,
+        netCash: ZERO,
+        description: t.description,
+      });
+      continue;
+    }
     if (category !== "dividend") continue;
     const row = rows.get(group);
     if (row) {
@@ -60,6 +85,7 @@ export function dividendRows(p: Portfolio): DividendRow[] {
     }
     rows.set(group, {
       kind: "dividend",
+      cashKind: "dividend",
       key: `div:${group}`,
       refKey: cashRefKey(t.accountId, t.key),
       accountId: t.accountId,

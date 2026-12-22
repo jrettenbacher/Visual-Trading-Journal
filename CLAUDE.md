@@ -108,6 +108,9 @@ Workspace-Pakete werden nicht gebaut, sondern als TypeScript-Quellen importiert
 - Ø Kaufwert (offene Positionen) = Einstand der offenen Aktien − realisierte Aktienergebnisse
   aller Runden der Historie (`CampaignHistory.stockNetCost`), unabhängig von FIFO/LOFO.
 - Kapitalbedarf: Spreads binden nur die Spreadbreite, Strangles nur die größere Seite.
+- Zuteilung in der Trade-Liste wie IBKR und Referenz (`runFifo(…, { premiumIntoStock: true })`
+  nur für `analysis.orders`): Prämie der Option wandert in Einstand bzw. Erlös der Aktie,
+  Optionszeile realisiert 0. Lots, Kampagnen und Positionen rechnen mit Einstand zum Strike.
 
 ## Tests
 
@@ -132,5 +135,8 @@ Workspace-Pakete werden nicht gebaut, sondern als TypeScript-Quellen importiert
   damit das Verstecken greift (`<Amount>` macht das selbst).
 - Schmale Bildschirme (< md): linke Navigation weg, `MobileNav` am unteren Rand; Tabellen
   scrollen in `overflow-x-auto`, keine Seite darf breiter als der Bildschirm sein (E2E prüft das).
-- Trade-Liste enthält Dividenden (`lib/dividends.ts`, `TradeItem`), Journal über die Bar-Buchung.
+- Trade-Liste enthält Dividenden und Kommissionsanpassungen (`lib/dividends.ts`, `TradeItem`),
+  Journal über die Bar-Buchung.
+- Zeitpunkte von IBKR (New Yorker Zeit) werden in der Anzeige in deutsche Zeit umgerechnet
+  (`toDisplayTime()`/`displayDate()` in `lib/format.ts`); gespeichert bleibt die IBKR-Zeit.
 - Deutsche Texte.
