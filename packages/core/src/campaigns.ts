@@ -44,6 +44,16 @@ export interface CampaignHistory {
   orderCount: number;
   cashflow: { total: Decimal; options: Decimal; stocks: Decimal };
   realized: Decimal;
+  /** Realisierte Ergebnisse aus Aktien (ohne Optionen) über alle Runden. */
+  realizedStocks: Decimal;
+  /**
+   * Ø Kaufwert der offenen Aktien wie in der Referenz: Einstand der offenen
+   * Aktien − realisierte Aktienergebnisse der Historie (Gewinne senken ihn,
+   * Verluste erhöhen ihn). null ohne Aktien.
+   */
+  stockNetCost: Decimal | null;
+  /** stockNetCost je Aktie. */
+  stockNetAvg: Decimal | null;
   optionStats: OptionKindStats[];
   /** Σ Cashflow der Historie + Marktwert der offenen Bestände. */
   profit: Decimal | null;
@@ -435,6 +445,12 @@ function withHistory(
         part.reduce((a, x) => a.plus(f(x)), ZERO);
       const total = sum((x) => x.cashflow.total);
       const first = part[0] ?? c;
+      const realizedStocks = part
+        .flatMap((x) => closingsOf.get(x.id) ?? [])
+        .filter((cl) => !isOption(cl.instrument))
+        .reduce((a, cl) => a.plus(cl.realized), ZERO);
+      const hasShares = c.status === "open" && !c.stock.quantity.isZero();
+      const stockNetCost = hasShares ? c.stock.cost.minus(realizedStocks) : null;
       history.set(c.id, {
         firstDateTime: first.firstDateTime,
         firstDate: first.firstDate,
@@ -446,6 +462,9 @@ function withHistory(
           stocks: sum((x) => x.cashflow.stocks),
         },
         realized: sum((x) => x.realized),
+        realizedStocks,
+        stockNetCost,
+        stockNetAvg: stockNetCost == null ? null : stockNetCost.div(c.stock.quantity),
         optionStats: optionStats(part.flatMap((x) => closingsOf.get(x.id) ?? [])),
         profit: c.marketValue == null ? null : total.plus(c.marketValue),
         ...effectiveCost(c, total),

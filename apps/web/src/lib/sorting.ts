@@ -82,7 +82,7 @@ export function openPositionColumns(p: Portfolio, journal: Journal): SortColumns
     letzter: (c) => c.lastDateTime,
     verfall: (c) => c.nextExpiry,
     einstieg: (c) => c.history.effectiveCost,
-    kaufwert: (c) => (c.stock.quantity.isZero() ? null : at(c, c.stock.cost)),
+    kaufwert: (c) => (c.history.stockNetCost == null ? null : at(c, c.history.stockNetCost)),
     trades: (c) => c.history.orderCount,
     cashflow: (c) => at(c, c.history.cashflow.total),
     wert: (c) => at(c, markOf(p, c)?.value ?? null),

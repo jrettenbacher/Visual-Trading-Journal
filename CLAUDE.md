@@ -105,6 +105,8 @@ Workspace-Pakete werden nicht gebaut, sondern als TypeScript-Quellen importiert
   (`Campaign.history`: alle Runden seit dem letzten "Hier neue Position beginnen"):
   Effektiver Einstiegspreis = −Σ Cashflow / Aktien, ohne Aktien Break-even bei Zuteilung der
   Short Puts = Strike − Σ Cashflow je Einheit.
+- Ø Kaufwert (offene Positionen) = Einstand der offenen Aktien − realisierte Aktienergebnisse
+  aller Runden der Historie (`CampaignHistory.stockNetCost`), unabhängig von FIFO/LOFO.
 - Kapitalbedarf: Spreads binden nur die Spreadbreite, Strangles nur die größere Seite.
 
 ## Tests
