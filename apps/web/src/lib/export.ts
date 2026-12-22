@@ -1,4 +1,5 @@
 import { isOption } from "@vtj/core";
+import { filterClosedPositions } from "./closed-positions";
 import { isDividend } from "./dividends";
 import { fmtDate, fmtTime } from "./format";
 import { type CsvValue, csvNumber, orderRefKey, toCsv } from "./journal";
@@ -184,8 +185,9 @@ export function buildExport(
       "Depot",
       "Erster Trade",
       "Letzter Trade",
-      "Haltedauer (Tage)",
+      "Zeitspanne (Tage)",
       "Trades",
+      "Runden",
       "Σ Cashflow",
       "Cashflow Optionen",
       "Cashflow Aktien",
@@ -195,18 +197,19 @@ export function buildExport(
       "Branche",
     ];
     const rows = sortBy(
-      filterCampaigns(p, journal, "closed", params),
+      filterClosedPositions(p, journal, params),
       closedPositionColumns(p),
       CLOSED_POSITION_DEFAULT,
     ).map((c): CsvValue[] => {
       const note = positionNoteOf(journal, c);
       return [
         c.symbol,
-        depot(c.accountId),
+        c.accountIds.map(depot).join(", "),
         date(c.firstDate),
         date(c.lastDate),
         c.holdingDays,
         c.orderCount,
+        c.campaignCount,
         csvNumber(c.cashflow.total),
         csvNumber(c.cashflow.options),
         csvNumber(c.cashflow.stocks),

@@ -29,6 +29,7 @@ import {
   td,
   th,
 } from "@/components/ui";
+import { filterClosedPositions } from "@/lib/closed-positions";
 import { fmtDate, fmtDaysUntil, fmtQuantity, fmtRelativeDate, fmtTime } from "@/lib/format";
 import { LIMITS } from "@/lib/journal";
 import { loadJournal } from "@/lib/journal-db";
@@ -309,9 +310,10 @@ export default async function OpenPositionsPage({
     );
   });
 
-  // Kürzlich geschlossen: Kampagnen, deren letzter Trade höchstens 14 Tage zurückliegt.
+  // Kürzlich geschlossen: Basiswerte ohne offene Position, deren letzter
+  // Trade höchstens 14 Tage zurückliegt (zusammengefasst wie im Reiter).
   const closedSince = addDays(t, -RECENT_CLOSED_DAYS);
-  const recentlyClosed = filterCampaigns(p, journal, "closed", filters)
+  const recentlyClosed = filterClosedPositions(p, journal, filters)
     .filter((c) => c.lastDate >= closedSince)
     .sort((a, b) => (a.lastDate < b.lastDate ? 1 : a.lastDate > b.lastDate ? -1 : 0));
 
@@ -652,7 +654,7 @@ export default async function OpenPositionsPage({
               <HintTh
                 label="Σ Cashflow / Optionen / Aktien"
                 align="right"
-                hint="Ergebnis der Kampagne: Summe aller Zu- und Abflüsse nach Gebühren, aufgeteilt in Optionen und Aktien"
+                hint="Ergebnis aller Trades des Basiswerts: Summe aller Zu- und Abflüsse nach Gebühren, aufgeteilt in Optionen und Aktien"
               />
               <th className={th}>Trades</th>
               <HintTh
@@ -687,7 +689,7 @@ export default async function OpenPositionsPage({
                   {c.orderCount} ({c.holdingDays} Tage)
                 </td>
                 <td className={td}>
-                  <OptionStatsBadges stats={toOptionStats(c.optionStats)} />
+                  <OptionStatsBadges stats={c.optionStats} />
                 </td>
               </tr>
             ))}

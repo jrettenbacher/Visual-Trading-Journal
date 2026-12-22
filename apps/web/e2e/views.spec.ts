@@ -195,6 +195,13 @@ test("Depot, Positionen, Trades und Bar mit importierten Daten", async ({ page }
 
   await page.getByRole("link", { name: "Abgeschlossene Positionen" }).click();
   await expect(page.getByTestId("closed-positions")).toBeVisible();
+  // Eine Zeile je Basiswert, alle Runden zusammengefasst
+  const closedSymbols = await page
+    .getByTestId("closed-positions")
+    .locator("tbody tr td:nth-child(2) a")
+    .allTextContents();
+  expect(closedSymbols.length).toBeGreaterThan(0);
+  expect(new Set(closedSymbols).size).toBe(closedSymbols.length);
   await shot(page, "positionen-abgeschlossen");
 
   await page.getByRole("link", { name: "Währungs-Positionen" }).click();
