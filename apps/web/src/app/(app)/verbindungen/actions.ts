@@ -1,5 +1,6 @@
 "use server";
 
+import { LOT_METHODS, type LotMethod } from "@vtj/core";
 import { schema } from "@vtj/db";
 import { encryptToken, type FlexSyncMode, tokenKeyFromEnv } from "@vtj/flex";
 import { and, eq } from "drizzle-orm";
@@ -229,4 +230,27 @@ export async function deleteConnection(_prev: ActionState, form: FormData): Prom
       ? "Verbindung und Daten gelöscht."
       : "Verbindung gelöscht, Daten bleiben erhalten.",
   };
+}
+
+/**
+ * Lot-Methode je Depot (FIFO oder LOFO). Löscht die Abgleich-Zeile, damit der
+ * Worker Lots und Kampagnen des Depots beim nächsten Lauf neu rechnet.
+ */
+export async function setLotMethod(accountId: string, method: string): Promise<void> {
+  const session = await requireUser();
+  if (!isLotMethod(method)) return;
+  const [account] = await db
+    .update(schema.brokerAccount)
+    .set({ lotMethod: method })
+    .where(
+      and(eq(schema.brokerAccount.id, accountId), eq(schema.brokerAccount.userId, session.user.id)),
+    )
+    .returning({ id: schema.brokerAccount.id });
+  if (!account) return;
+  await db.delete(schema.accountCheck).where(eq(schema.accountCheck.accountId, account.id));
+  revalidatePath("/", "layout");
+}
+
+function isLotMethod(v: string): v is LotMethod {
+  return (LOT_METHODS as readonly string[]).includes(v);
 }

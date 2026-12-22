@@ -75,6 +75,7 @@ test("Depot, Positionen, Trades und Bar mit importierten Daten", async ({ page }
       resolve(root, "fixtures/flex/synthetic/wheel-campaign.xml"),
       resolve(root, "fixtures/flex/synthetic/single-account.xml"),
       resolve(root, "fixtures/flex/synthetic/missing-expiry.xml"),
+      resolve(root, "fixtures/flex/synthetic/lot-methods.xml"),
     ],
     { cwd: root, env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: "inherit" },
   );
@@ -261,6 +262,23 @@ test("Depot, Positionen, Trades und Bar mit importierten Daten", async ({ page }
   await expect(runs).toContainText("importiert");
   await expect(runs.locator("th", { hasText: "aktualisiert" })).toBeVisible();
   await shot(page, "verbindungen-abrufe");
+
+  // Lot-Methode je Depot: LOFO verkauft das günstigere LOT-Paket zuerst
+  const lotSelect = page.getByLabel("Lot-Methode für Trading-Lots");
+  await expect(lotSelect).toHaveValue("fifo");
+  await lotSelect.selectOption("lofo");
+  await expect(lotSelect).toBeEnabled();
+  await page.reload();
+  await expect(page.getByLabel("Lot-Methode für Trading-Lots")).toHaveValue("lofo");
+  await page.getByLabel("Depot", { exact: true }).selectOption({ label: "Trading-Lots" });
+  await page.goto("/positionen");
+  const lotRow = page.getByTestId("open-positions").locator("tr", { hasText: "LOT" }).first();
+  // Offen bleibt das Paket zu 50 $ (5.001 $ Einstand) statt 40 $
+  await expect(lotRow).toContainText("5.001,00");
+  await page.goto("/trades");
+  await expect(page.getByTestId("order-table")).toContainText("Realisiert (LOFO)");
+  await expect(page.getByTestId("order-table")).toContainText("1.998,00");
+  await page.getByLabel("Depot", { exact: true }).selectOption({ label: "Alle Depots" });
 
   // Menü Ansicht: Beträge verstecken, bleibt nach dem Neuladen
   await page.goto("/");

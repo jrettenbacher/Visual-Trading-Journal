@@ -13,7 +13,7 @@ import { orderRefKey } from "@/lib/journal";
 import { EMPTY_TRADE, type Journal, noteKey } from "@/lib/journal-db";
 import { convertSafe, type Portfolio } from "@/lib/portfolio";
 import type { SortState } from "@/lib/sorting";
-import { instrumentLabel, positionHref } from "@/lib/view-helpers";
+import { instrumentLabel, lotMethodLabel, positionHref } from "@/lib/view-helpers";
 import { CampaignStartMenu } from "./campaign-start-menu";
 import { ExpandableRows } from "./expandable-rows";
 import { CommentField, MoodPicker } from "./journal-inputs";
@@ -53,7 +53,8 @@ const HINTS = {
   gebuehren: "Gebühren der Order und je Aktie (Gebühren / (Kontrakte × Multiplikator))",
   rendite:
     "Cashflow pro Aktie = Netto-Prämie nach Gebühren / (Kontrakte × Multiplikator); Rendite Teilkapital = Cashflow pro Aktie / Strike",
-  realisiert: "Realisierter Gewinn bzw. Verlust nach FIFO, den die Order beim Schließen erzielt",
+  realisiert:
+    "Realisierter Gewinn bzw. Verlust, den die Order beim Schließen erzielt, nach der Lot-Methode des Depots (unter Verbindungen)",
   stimmung: "Deine Stimmung zum Trade, 1 bis 10; Klick zum Ändern",
   gesamt: "Bestand der Position nach dieser Order: Aktien sowie Calls (C) und Puts (P)",
   summe:
@@ -254,7 +255,7 @@ export function OrderTable({
               />
               <OrderTh
                 sort={sort}
-                label="Realisiert (FIFO)"
+                label={`Realisiert (${lotMethodLabel(portfolio)})`}
                 column="realisiert"
                 align="right"
                 first="desc"

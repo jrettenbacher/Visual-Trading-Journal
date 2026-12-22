@@ -36,6 +36,13 @@
       "when": 1797862109437,
       "tag": "0004_campaign_start",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797876722353,
+      "tag": "0005_lot_method",
+      "breakpoints": true
     }
   ]
 }

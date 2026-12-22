@@ -19,7 +19,7 @@ import {
 import { fmtDate, fmtMoney, fmtPeriod, fmtShortDate } from "@/lib/format";
 import { getPortfolio } from "@/lib/portfolio";
 import { requireUser } from "@/lib/session";
-import { toOptionStats } from "@/lib/view-helpers";
+import { lotMethodLabel, toOptionStats } from "@/lib/view-helpers";
 import { DEPOT_TABS } from "../depot-tabs";
 
 export const dynamic = "force-dynamic";
@@ -169,8 +169,8 @@ export default async function PerformancePage({
               <th className={thr}>Cashflow Summe</th>
               <HintTh
                 align="right"
-                label="Realisiert Summe (FIFO)"
-                hint="Realisierte Gewinne und Verluste nach FIFO aus allen Schließungen im Zeitraum, in Basiswährung."
+                label={`Realisiert Summe (${lotMethodLabel(p)})`}
+                hint="Realisierte Gewinne und Verluste aus allen Schließungen im Zeitraum, in Basiswährung, nach der Lot-Methode des Depots (FIFO oder LOFO, unter Verbindungen)."
               />
               <th className={thr}>Realisiert Optionen</th>
               <th className={thr}>Realisiert Aktien</th>

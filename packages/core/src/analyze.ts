@@ -6,6 +6,7 @@ import { groupOrders, type OrderRow } from "./orders.ts";
 import { type Reconciliation, reconcile } from "./reconcile.ts";
 
 export interface Analysis {
+  /** Lots und Schließungen nach der Lot-Methode je Depot (Standard FIFO). */
   fifo: FifoResult;
   orders: OrderRow[];
   campaigns: Campaign[];
@@ -29,9 +30,16 @@ export function analyze(input: CoreInput): Analysis {
   const executions = expiries.executions.length
     ? [...input.executions, ...expiries.executions]
     : input.executions;
-  const fifo = expiries.executions.length
+  const strictFifo = expiries.executions.length
     ? runFifo(executions, input.positionTransfers, splits)
     : first;
+  // Depots mit LOFO: eigene Lot-Rechnung für die Anzeige. Der Abgleich mit
+  // IBKR (fifoPnlRealized) bleibt bei FIFO.
+  const methods = new Map(
+    input.accounts.filter((a) => a.lotMethod === "lofo").map((a) => [a.accountId, a.lotMethod]),
+  ) as Map<string, "lofo">;
+  const fifo =
+    methods.size > 0 ? runFifo(executions, input.positionTransfers, splits, methods) : strictFifo;
   const latest = new Map<string, string>();
   for (const p of input.openPositions) {
     const cur = latest.get(p.accountId);
@@ -55,7 +63,7 @@ export function analyze(input: CoreInput): Analysis {
     }),
     reconciliation: reconcile({
       executions,
-      fifo,
+      fifo: strictFifo,
       openPositions: input.openPositions,
     }),
     syntheticExpiries: expiries.executions,

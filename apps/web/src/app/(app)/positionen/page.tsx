@@ -50,6 +50,7 @@ import {
 } from "@/lib/sorting";
 import {
   legTotals,
+  lotMethodLabel,
   markOf,
   mergeOptionStats,
   positionHref,
@@ -460,7 +461,7 @@ export default async function OpenPositionsPage({
                   column="kaufwert"
                   align="right"
                   first="desc"
-                  hint="Einstand der offenen Aktien-Lots (FIFO) und je Aktie. Optionsprämien sind nicht eingerechnet."
+                  hint={`Einstand der offenen Aktien-Lots (${lotMethodLabel(p)}) und je Aktie. Optionsprämien sind nicht eingerechnet.`}
                   {...sh}
                 />
                 <SortTh

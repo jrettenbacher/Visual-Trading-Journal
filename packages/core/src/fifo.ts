@@ -6,6 +6,7 @@ import {
   type IsoDate,
   type IsoDateTime,
   isOption,
+  type LotMethod,
   type PositionTransfer,
   type SplitInput,
 } from "./model.ts";
@@ -103,10 +104,34 @@ interface Event {
   split: SplitInput | null;
 }
 
+/**
+ * Index des Lots, das als nächstes geschlossen wird: FIFO das älteste,
+ * LOFO das mit dem niedrigsten Einstand je Stück (bei Gleichstand das ältere).
+ */
+function nextLot(lots: readonly Lot[], method: LotMethod): number {
+  if (method === "fifo" || lots.length < 2) return 0;
+  let best = 0;
+  let bestUnit: Decimal | null = null;
+  lots.forEach((lot, i) => {
+    if (lot.quantity.isZero()) return;
+    const unit = lot.cost.abs().div(lot.quantity.abs());
+    if (bestUnit == null || unit.lt(bestUnit)) {
+      best = i;
+      bestUnit = unit;
+    }
+  });
+  return best;
+}
+
+/**
+ * Lot-Rechnung je Konto und conid. Ohne `methods` (oder für Konten ohne
+ * Eintrag) FIFO; `methods` wählt je Konto LOFO.
+ */
 export function runFifo(
   executions: readonly Execution[],
   transfers: readonly PositionTransfer[] = [],
   splits: readonly SplitInput[] = [],
+  methods?: ReadonlyMap<string, LotMethod>,
 ): FifoResult {
   const events: Event[] = [
     ...executions.map(
@@ -189,9 +214,11 @@ export function runFifo(
       realizedBase: ZERO,
     };
 
-    // Schließen: Lots auf der Gegenseite in FIFO-Reihenfolge abbauen.
+    // Schließen: Lots auf der Gegenseite abbauen (FIFO oder LOFO je Konto).
+    const method = methods?.get(ev.accountId) ?? "fifo";
     while (remaining.gt(0) && lots.length > 0) {
-      const lot = lots[0];
+      const index = nextLot(lots, method);
+      const lot = lots[index];
       if (!lot || lot.quantity.isNegative() === ev.quantity.isNegative()) break;
       const lotAbs = lot.quantity.abs();
       const take = Decimal.min(lotAbs, remaining);
@@ -232,7 +259,7 @@ export function runFifo(
       lot.cost = lot.cost.minus(costPart);
       lot.costBase = lot.costBase.minus(costBasePart);
       remaining = remaining.minus(take);
-      if (lot.quantity.isZero()) lots.shift();
+      if (lot.quantity.isZero()) lots.splice(index, 1);
     }
 
     // Rest eröffnet ein neues Lot.

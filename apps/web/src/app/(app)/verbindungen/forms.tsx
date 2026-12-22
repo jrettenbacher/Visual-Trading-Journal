@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, useTransition } from "react";
 import {
   type ActionState,
   createConnection,
   deleteConnection,
   replaceToken,
   requestSync,
+  setLotMethod,
   updateConnection,
 } from "./actions";
 
@@ -296,5 +297,35 @@ export function DeleteConnectionForm({ connectionId }: { connectionId: string })
         </div>
       </form>
     </details>
+  );
+}
+
+/** Auswahl der Lot-Methode je Depot in der Depot-Tabelle. */
+export function LotMethodSelect({
+  accountId,
+  accountName,
+  value,
+}: {
+  accountId: string;
+  accountName: string;
+  value: "fifo" | "lofo";
+}) {
+  const [pending, start] = useTransition();
+  const [current, setCurrent] = useState(value);
+  return (
+    <select
+      aria-label={`Lot-Methode für ${accountName}`}
+      value={current}
+      disabled={pending}
+      onChange={(e) => {
+        const next = e.target.value as "fifo" | "lofo";
+        setCurrent(next);
+        start(() => setLotMethod(accountId, next));
+      }}
+      className="rounded border border-border-strong bg-bg px-2 py-1 text-xs"
+    >
+      <option value="fifo">FIFO (steuerlich)</option>
+      <option value="lofo">LOFO (Trading)</option>
+    </select>
   );
 }

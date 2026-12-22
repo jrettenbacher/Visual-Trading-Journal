@@ -10,6 +10,7 @@ import {
   FxTable,
   type IsoDate,
   isDisplayCurrency,
+  type LotMethod,
   navSeries,
   type SeriesContext,
 } from "@vtj/core";
@@ -38,6 +39,7 @@ export interface AccountOption {
   baseCurrency: string;
   displayCurrency: DisplayCurrency;
   flexConnectionId: string | null;
+  lotMethod: LotMethod;
 }
 
 export interface ViewOption {
@@ -81,6 +83,7 @@ export async function loadAccounts(userId: string): Promise<AccountOption[]> {
       baseCurrency: schema.brokerAccount.baseCurrency,
       displayCurrency: schema.brokerAccount.displayCurrency,
       flexConnectionId: schema.brokerAccount.flexConnectionId,
+      lotMethod: schema.brokerAccount.lotMethod,
     })
     .from(schema.brokerAccount)
     .where(eq(schema.brokerAccount.userId, userId))
@@ -193,7 +196,11 @@ export const getPortfolio = requestCache(async (userId: string): Promise<Portfol
     lastRecompute(accountIds),
     campaignStartsVersion(accountIds),
   ]);
-  const version = `${imported?.toISOString() ?? "-"}|${recomputed?.toISOString() ?? "-"}|${starts}`;
+  const methods = selection.accounts
+    .map((a) => `${a.id}:${a.lotMethod}`)
+    .sort()
+    .join(",");
+  const version = `${imported?.toISOString() ?? "-"}|${recomputed?.toISOString() ?? "-"}|${starts}|${methods}`;
   const cacheKey = accountIds.join(",");
   let entry = cache.get(cacheKey);
   if (!entry || entry.version !== version) {
