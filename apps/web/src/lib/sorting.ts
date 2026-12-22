@@ -122,7 +122,7 @@ export function orderColumns(p: Portfolio, journal: Journal): SortColumns<TradeI
   return {
     symbol: (o) => (isDividend(o) ? o.symbol : instrumentLabel(o)),
     datum: (o) => o.dateTime,
-    aktion: (o) => (isDividend(o) ? "dividend" : o.action),
+    aktion: (o) => (isDividend(o) ? o.cashKind : o.action),
     anzahl: (o) => (isDividend(o) ? null : o.quantity),
     cashflow: (o) => ccy(o, o.netCash),
     gebuehren: (o) => (isDividend(o) ? null : ccy(o, o.commission)),

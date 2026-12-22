@@ -1,5 +1,5 @@
 import { type Campaign, classifyCashTransaction, type OrderRow } from "@vtj/core";
-import { dividendRows, type TradeItem } from "./dividends";
+import { cashRowLabel, dividendRows, type TradeItem } from "./dividends";
 import {
   cashRefKey,
   choiceOptions,
@@ -37,18 +37,18 @@ export const KIND_FILTERS = [
 /** Trade-Liste: Orders und Dividenden mit denselben Filtern. */
 export function filterTradeItems(p: Portfolio, journal: Journal, f: TradeFilters): TradeItem[] {
   const orders = f.art === "dividenden" ? [] : filterOrders(p, journal, f);
-  const dividends =
-    f.art === "trades"
-      ? []
-      : dividendRows(p).filter((d) => {
-          const note = journal.trades.get(noteKey("cash", d.refKey)) ?? EMPTY_TRADE;
-          return (
-            matchesMood(f.stimmung, note.mood) &&
-            matchesComment(f.kommentar, note.comment) &&
-            matches(f.q, d.symbol, d.description, "Dividende", note.comment)
-          );
-        });
-  return [...orders, ...dividends];
+  const cashRows = dividendRows(p).filter((d) => {
+    // "nur Trades": Kommissionsanpassungen gehören zu den Trades
+    if (f.art === "trades" && d.cashKind === "dividend") return false;
+    if (f.art === "dividenden" && d.cashKind !== "dividend") return false;
+    const note = journal.trades.get(noteKey("cash", d.refKey)) ?? EMPTY_TRADE;
+    return (
+      matchesMood(f.stimmung, note.mood) &&
+      matchesComment(f.kommentar, note.comment) &&
+      matches(f.q, d.symbol, d.description, cashRowLabel(d), note.comment)
+    );
+  });
+  return [...orders, ...cashRows];
 }
 
 export interface PositionFilters {

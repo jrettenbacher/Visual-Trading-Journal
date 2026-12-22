@@ -83,6 +83,56 @@ describe("Trade-Liste", () => {
     expect(row?.yieldOnStrike?.toString()).toBe("0.03119");
   });
 
+  describe("Prämie zugeteilter Optionen", () => {
+    const wheel = [
+      exec(PUT, "2025-01-02T10:00:00", "-1", "1.5", { key: "sto" }),
+      exec(PUT, "2025-02-21T16:20:00", "1", "0", { notes: ["A"], orderId: null, key: "a-put" }),
+      // Aktienseite vor der Optionsseite geliefert: Reihenfolge darf nicht stören.
+      exec(ACME, "2025-02-21T16:20:00", "100", "50", {
+        notes: ["A"],
+        orderId: null,
+        key: "a-buy",
+      }),
+      exec(CALL, "2025-02-24T10:00:00", "-1", "1", { key: "stc" }),
+      exec(ACME, "2025-03-21T16:20:00", "-100", "55", {
+        notes: ["A"],
+        orderId: null,
+        key: "a-sell",
+      }),
+      exec(CALL, "2025-03-21T16:20:00", "1", "0", { notes: ["A"], orderId: null, key: "a-call" }),
+    ];
+    const r = (key: string, f: ReturnType<typeof runFifo>) =>
+      f.effects.get(key)?.realized.toString();
+
+    it("realisiert sie standardmäßig auf der Option (Einstand zum Strike)", () => {
+      const f = runFifo(wheel);
+      expect(r("a-put", f)).toBe("150");
+      expect(r("a-call", f)).toBe("100");
+      expect(r("a-sell", f)).toBe("500");
+    });
+
+    it("verschiebt sie wie IBKR in Einstand und Erlös der Aktie", () => {
+      const f = runFifo(wheel, [], [], undefined, { premiumIntoStock: true });
+      expect(r("a-put", f)).toBe("0");
+      expect(r("a-call", f)).toBe("0");
+      // 5.500 + 100 − (5.000 − 150)
+      expect(r("a-sell", f)).toBe("750");
+      // Summe bleibt gleich
+      const total = (x: ReturnType<typeof runFifo>) =>
+        x.closings.reduce((a, c) => a + Number(c.realized), 0);
+      expect(total(f)).toBe(total(runFifo(wheel)));
+    });
+
+    it("lässt Barausgleich ohne Aktienbuchung auf der Option", () => {
+      const cash = [
+        exec(PUT, "2025-01-02T10:00:00", "-1", "1.5", { key: "sto" }),
+        exec(PUT, "2025-02-21T16:20:00", "1", "0.5", { notes: ["A"], orderId: null, key: "a" }),
+      ];
+      const f = runFifo(cash, [], [], undefined, { premiumIntoStock: true });
+      expect(r("a", f)).toBe("100");
+    });
+  });
+
   it("verknüpft Options- und Aktienseite einer Zuteilung", () => {
     const execs = [
       exec(PUT, "2025-01-02T10:00:00", "-1", "1.5"),

@@ -1,6 +1,7 @@
 import { Decimal } from "@vtj/core";
 import { describe, expect, it } from "vitest";
 import {
+  displayDate,
   fmtDaysUntil,
   fmtExpiry,
   fmtMoney,
@@ -10,6 +11,8 @@ import {
   fmtQuantity,
   fmtRelativeDate,
   fmtShortDate,
+  fmtTime,
+  toDisplayTime,
 } from "./format";
 
 describe("Anzeigeformate", () => {
@@ -44,5 +47,16 @@ describe("Anzeigeformate", () => {
     expect(fmtPeriod("2026-12")).toBe("Dez. 26");
     expect(fmtPeriod("2026-W51")).toBe("KW 51 '26");
     expect(fmtPeriod("2026")).toBe("2026");
+  });
+
+  it("rechnet IBKR-Zeiten (New York) in deutsche Zeit um", () => {
+    expect(toDisplayTime("2026-12-18T16:20:00")).toBe("2026-12-18T22:20:00");
+    expect(fmtTime("2026-12-18T09:48:00")).toBe("15:48");
+    // Sommerzeit beginnt in den USA früher als in Europa: 5 statt 6 Stunden
+    expect(fmtTime("2026-03-20T10:00:00")).toBe("15:00");
+    // Abends nach 18 Uhr springt der Tag
+    expect(displayDate("2026-12-18T19:30:00", "2026-12-18")).toBe("2026-12-19");
+    // Reine Tagesangaben bleiben
+    expect(displayDate("2026-12-18T00:00:00", "2026-12-18")).toBe("2026-12-18");
   });
 });

@@ -7,8 +7,15 @@ import {
   underlyingKey,
 } from "@vtj/core";
 import Link from "next/link";
-import { type DividendRow, isDividend, type TradeItem } from "@/lib/dividends";
-import { fmtExpiry, fmtNumber, fmtQuantity, fmtRelativeDate, fmtTime } from "@/lib/format";
+import { cashRowLabel, type DividendRow, isDividend, type TradeItem } from "@/lib/dividends";
+import {
+  displayDate,
+  fmtExpiry,
+  fmtNumber,
+  fmtQuantity,
+  fmtRelativeDate,
+  fmtTime,
+} from "@/lib/format";
 import { orderRefKey } from "@/lib/journal";
 import { EMPTY_TRADE, type Journal, noteKey } from "@/lib/journal-db";
 import { convertSafe, type Portfolio } from "@/lib/portfolio";
@@ -48,7 +55,7 @@ export interface CampaignStartOption {
 
 const HINTS = {
   aktion:
-    "Buy/Sell mit ↗ eröffnend, ↘ schließend, ↕ beides; ⑂ Teilausführungen (aufklappbar). „vorläufig“: Trade von heute aus der Handelsbestätigung, bis die Tagesabrechnung ihn liefert. Verfallen, Zugeteilt und Ausgeübt sind Buchungen von IBKR. Dividenden: Cashflow netto, Quellensteuer unter Gebühren.",
+    "Buy/Sell mit ↗ eröffnend, ↘ schließend, ↕ beides; ⑂ Teilausführungen (aufklappbar). „vorläufig“: Trade von heute aus der Handelsbestätigung, bis die Tagesabrechnung ihn liefert. Verfallen, Zugeteilt und Ausgeübt sind Buchungen von IBKR. Dividenden: Cashflow netto, Quellensteuer unter Gebühren. Kommissionsanpassungen von IBKR als eigene Zeile.",
   cashflow: "Netto-Zu- bzw. -Abfluss der Order nach Gebühren in Handelswährung",
   gebuehren: "Gebühren der Order und je Aktie (Gebühren / (Kontrakte × Multiplikator))",
   rendite:
@@ -373,7 +380,7 @@ export function OrderTable({
                         </div>
                       </td>
                       <td className={td}>
-                        <div>{fmtRelativeDate(o.date, today)}</div>
+                        <div>{fmtRelativeDate(displayDate(o.dateTime, o.date), today)}</div>
                         <div className="text-[10px] text-muted">{fmtTime(o.dateTime)}</div>
                       </td>
                       <td className={td}>
@@ -421,6 +428,9 @@ export function OrderTable({
                             {" / "}
                             <Pct value={o.yieldOnStrike} />
                           </>
+                        ) : !opt && !o.quantity.isZero() && !o.netCash.isZero() ? (
+                          // Aktien wie in der Referenz: Geldfluss je Aktie, ohne Rendite
+                          <Amount value={o.netCash.div(o.quantity.abs())} currency={ccyT} />
                         ) : (
                           <span className="text-muted">-</span>
                         )}
@@ -548,7 +558,7 @@ function DividendTableRow({
     <ExpandableRows
       className={rowClass}
       details={null}
-      select={<RowSelect id={d.key} label={`Dividende ${d.symbol}`} />}
+      select={<RowSelect id={d.key} label={`${cashRowLabel(d)} ${d.symbol}`} />}
       cells={
         <>
           <td className={td}>
@@ -564,12 +574,12 @@ function DividendTableRow({
             </div>
           </td>
           <td className={td}>
-            <div>{fmtRelativeDate(d.date, today)}</div>
+            <div>{fmtRelativeDate(displayDate(d.dateTime, d.date), today)}</div>
             <div className="text-[10px] text-muted">{fmtTime(d.dateTime)}</div>
           </td>
           <td className={td}>
             <span className="inline-flex gap-1" title={d.description ?? undefined}>
-              <Pill className="bg-info/15 text-info">Dividende</Pill>
+              <Pill className="bg-info/15 text-info">{cashRowLabel(d)}</Pill>
             </span>
           </td>
           <td className={`${td} text-right`}>{dash}</td>
@@ -586,9 +596,13 @@ function DividendTableRow({
               </span>
             )}
           </td>
-          <td className={`${td} text-right text-muted`} title="Brutto vor Quellensteuer">
-            brutto <Amount value={d.gross} currency={d.currency} colored={false} />
-          </td>
+          {d.cashKind === "dividend" ? (
+            <td className={`${td} text-right text-muted`} title="Brutto vor Quellensteuer">
+              brutto <Amount value={d.gross} currency={d.currency} colored={false} />
+            </td>
+          ) : (
+            <td className={`${td} text-right`}>{dash}</td>
+          )}
           <td className={`${td} text-right`}>{dash}</td>
           {running ? <td colSpan={3} /> : null}
           <td className={`${td} text-center text-ink`}>

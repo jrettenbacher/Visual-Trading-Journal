@@ -1,7 +1,7 @@
 import { isOption } from "@vtj/core";
 import { filterClosedPositions } from "./closed-positions";
-import { isDividend } from "./dividends";
-import { fmtDate, fmtTime } from "./format";
+import { cashRowLabel, isDividend } from "./dividends";
+import { displayDate, fmtDate, fmtTime } from "./format";
 import { type CsvValue, csvNumber, orderRefKey, toCsv } from "./journal";
 import { EMPTY_TRADE, type Journal, noteKey } from "./journal-db";
 import {
@@ -97,7 +97,7 @@ export function buildExport(
       if (isDividend(o)) {
         const note = journal.trades.get(noteKey("cash", o.refKey)) ?? EMPTY_TRADE;
         return [
-          date(o.date),
+          date(displayDate(o.dateTime, o.date)),
           fmtTime(o.dateTime),
           depot(o.accountId),
           o.symbol,
@@ -106,7 +106,7 @@ export function buildExport(
           "",
           "",
           "",
-          "Dividende",
+          cashRowLabel(o),
           "",
           "",
           "",
@@ -124,7 +124,7 @@ export function buildExport(
       const note = journal.trades.get(noteKey("order", orderRefKey(o))) ?? EMPTY_TRADE;
       const opt = isOption(i);
       return [
-        date(o.date),
+        date(displayDate(o.dateTime, o.date)),
         fmtTime(o.dateTime),
         depot(o.accountId),
         opt ? (i.underlyingSymbol ?? i.symbol.split(/\s+/)[0]) : i.symbol,
