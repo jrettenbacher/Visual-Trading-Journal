@@ -281,43 +281,42 @@ export default async function DepotPage() {
   return (
     <>
       {tabs}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Panel title="Kapitalübersicht" hint={HINTS.capital} className="lg:col-span-2">
+      {/* Spiegelsymmetrisch: Tacho | Kapital | Tacho, darunter immer zwei gleich breite Kacheln. */}
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4 [&>*]:min-w-0">
+        <Panel title="Kapitalübersicht" hint={HINTS.capital} className="lg:col-span-2 xl:order-2">
           <Donut slices={capitalSlices} empty="Keine offenen Positionen" />
         </Panel>
-        <div className="grid gap-4">
-          <Panel hint={HINTS.leverage}>
-            <Gauge
-              label="Hebel"
-              value={leverage}
-              display={o.leverage ? fmtNumber(o.leverage, 1) : "-"}
-              min={0}
-              max={4}
-              zones={LEVERAGE_ZONES}
-              ticks={[0, 1, 2, 3, 4]}
-            />
-            {advice ? (
-              <p className={`mt-1 text-xs ${advice.cls}`} data-testid="leverage-advice">
-                ● {advice.text}
-              </p>
-            ) : null}
-          </Panel>
-          <Panel hint={HINTS.cashRatio}>
-            <Gauge
-              label="Cashquote"
-              value={cashRatio}
-              display={o.cashRatio ? fmtPercent(o.cashRatio, 1) : "-"}
-              min={0}
-              max={100}
-              zones={CASH_ZONES}
-              ticks={[0, 100]}
-            />
-          </Panel>
-        </div>
+        <Panel hint={HINTS.leverage} className="xl:order-1">
+          <Gauge
+            label="Hebel"
+            value={leverage}
+            display={o.leverage ? fmtNumber(o.leverage, 1) : "-"}
+            min={0}
+            max={4}
+            zones={LEVERAGE_ZONES}
+            ticks={[0, 1, 2, 3, 4]}
+          />
+          {advice ? (
+            <p className={`mt-1 text-xs ${advice.cls}`} data-testid="leverage-advice">
+              ● {advice.text}
+            </p>
+          ) : null}
+        </Panel>
+        <Panel hint={HINTS.cashRatio} className="xl:order-3">
+          <Gauge
+            label="Cashquote"
+            value={cashRatio}
+            display={o.cashRatio ? fmtPercent(o.cashRatio, 1) : "-"}
+            min={0}
+            max={100}
+            zones={CASH_ZONES}
+            ticks={[0, 100]}
+          />
+        </Panel>
         <Panel
           title="Risikoverteilung"
           hint={HINTS.risk}
-          className="lg:col-span-1"
+          className="xl:order-4 xl:col-span-2"
           footer={
             risk.unassigned > 0 ? (
               <Link href="/positionen?risiko=-">» Zuordnung vervollständigen</Link>
@@ -333,7 +332,7 @@ export default async function DepotPage() {
         <Panel
           title="Branchenverteilung"
           hint={HINTS.sector}
-          className="lg:col-span-2"
+          className="xl:order-4 xl:col-span-2"
           footer={
             sector.unassigned > 0 ? (
               <Link href="/positionen?branche=-">» Zuordnung vervollständigen</Link>
@@ -349,15 +348,20 @@ export default async function DepotPage() {
         <Panel
           title={`Positionsverteilung (${top.length} Positionen)`}
           hint={HINTS.positions}
-          className="lg:col-span-1"
+          className="xl:order-4 xl:col-span-2"
           footer={<Link href="/positionen">» Offene Positionen</Link>}
         >
           <Donut slices={positionSlices} empty="Keine offenen Positionen" />
         </Panel>
-        <Panel title="Asset-Typen" hint={HINTS.assetTypes} className="lg:col-span-2">
+        <Panel
+          title="Asset-Typen"
+          hint={HINTS.assetTypes}
+          className="xl:order-4 xl:col-span-2"
+          footer={<Link href="/positionen">» Offene Positionen</Link>}
+        >
           <Donut slices={typeSlices} empty="Keine offenen Positionen" />
         </Panel>
-        <Panel title="Kapitalübersicht" hint={HINTS.overview} className="lg:col-span-1">
+        <Panel title="Kapitalübersicht" hint={HINTS.overview} className="xl:order-4 xl:col-span-2">
           <dl className="space-y-3 text-sm" data-testid="capital-overview">
             <div>
               <dt className="inline">Freies Kapital: </dt>
@@ -399,7 +403,7 @@ export default async function DepotPage() {
         <Panel
           title="Barguthaben"
           hint={HINTS.cash}
-          className="lg:col-span-2"
+          className="xl:order-4 xl:col-span-2"
           footer={<Link href="/bar">» Bar-Transaktionen</Link>}
         >
           <p className="mb-2 text-[11px] text-muted">
