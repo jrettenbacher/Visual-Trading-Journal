@@ -1,4 +1,5 @@
 import { type Campaign, Decimal } from "@vtj/core";
+import { type ClosedPosition, convertedCashflow } from "./closed-positions";
 import { isDividend, type TradeItem } from "./dividends";
 import { orderRefKey } from "./journal";
 import { EMPTY_TRADE, type Journal, noteKey } from "./journal-db";
@@ -95,12 +96,12 @@ export function openPositionColumns(p: Portfolio, journal: Journal): SortColumns
 
 export const OPEN_POSITION_DEFAULT: SortState = { key: "symbol", dir: "asc" };
 
-export function closedPositionColumns(p: Portfolio): SortColumns<Campaign> {
+export function closedPositionColumns(p: Portfolio): SortColumns<ClosedPosition> {
   return {
     symbol: (c) => c.symbol,
     letzter: (c) => c.lastDateTime,
     erster: (c) => c.firstDateTime,
-    cashflow: (c) => conv(p, c.cashflow.total, c.currency, c.lastDate),
+    cashflow: (c) => convertedCashflow(p, c, "total"),
     trades: (c) => c.orderCount,
     dauer: (c) => c.holdingDays,
   };

@@ -22,10 +22,11 @@ import {
   td,
   th,
 } from "@/components/ui";
+import { convertedCashflow, filterClosedPositions } from "@/lib/closed-positions";
 import { fmtShortDate } from "@/lib/format";
 import { loadJournal } from "@/lib/journal-db";
-import { choiceFilterOptions, filterCampaigns, journalChoices } from "@/lib/journal-views";
-import { convertSafe, getPortfolio } from "@/lib/portfolio";
+import { choiceFilterOptions, journalChoices } from "@/lib/journal-views";
+import { getPortfolio } from "@/lib/portfolio";
 import { requireUser } from "@/lib/session";
 import {
   applySort,
@@ -33,7 +34,7 @@ import {
   closedPositionColumns,
   parseSort,
 } from "@/lib/sorting";
-import { mergeOptionStats, positionHref, today, toOptionStats, ZERO } from "@/lib/view-helpers";
+import { mergeOptionStats, positionHref, today, ZERO } from "@/lib/view-helpers";
 import { POSITION_TABS } from "../tabs";
 
 export const dynamic = "force-dynamic";
@@ -62,7 +63,7 @@ export default async function ClosedPositionsPage({
   const t = today();
   const columns = closedPositionColumns(p);
   const sort = parseSort(str(sp.sort), columns, CLOSED_POSITION_DEFAULT);
-  const campaigns = applySort(filterCampaigns(p, journal, "closed", filters), sort, columns);
+  const campaigns = applySort(filterClosedPositions(p, journal, filters), sort, columns);
   const sh = { sort, params: { ...filters, sort: str(sp.sort) } };
   const values: Record<string, RowValues> = {};
   const choices = journalChoices(journal);
@@ -71,16 +72,18 @@ export default async function ClosedPositionsPage({
   let sumStk = ZERO;
   let orders = 0;
   for (const c of campaigns) {
-    const conv = (v: typeof ZERO) => convertSafe(p, v, c.currency, c.lastDate) ?? ZERO;
+    const cash = convertedCashflow(p, c, "total");
+    const opt = convertedCashflow(p, c, "options");
+    const stk = convertedCashflow(p, c, "stocks");
     values[c.id] = {
-      cash: conv(c.cashflow.total).toString(),
-      opt: conv(c.cashflow.options).toString(),
-      stk: conv(c.cashflow.stocks).toString(),
+      cash: cash.toString(),
+      opt: opt.toString(),
+      stk: stk.toString(),
       orders: String(c.orderCount),
     };
-    sumCash = sumCash.plus(conv(c.cashflow.total));
-    sumOpt = sumOpt.plus(conv(c.cashflow.options));
-    sumStk = sumStk.plus(conv(c.cashflow.stocks));
+    sumCash = sumCash.plus(cash);
+    sumOpt = sumOpt.plus(opt);
+    sumStk = sumStk.plus(stk);
     orders += c.orderCount;
   }
   const ccy = p.currency;
@@ -124,14 +127,14 @@ export default async function ClosedPositionsPage({
                   column="cashflow"
                   align="right"
                   first="desc"
-                  hint="Ergebnis der Kampagne: Summe aller Zu- und Abflüsse nach Gebühren, aufgeteilt in Optionen und Aktien"
+                  hint="Ergebnis aller Trades des Basiswerts: Summe aller Zu- und Abflüsse nach Gebühren, aufgeteilt in Optionen und Aktien"
                   {...sh}
                 />
                 <SortTh
                   label="Trades"
                   column="trades"
                   first="desc"
-                  hint="Anzahl Orders und Haltedauer vom ersten bis zum letzten Trade"
+                  hint="Anzahl Orders und Zeitspanne in Tagen vom ersten bis zum letzten Trade"
                   {...sh}
                 />
                 <HintTh
@@ -149,7 +152,7 @@ export default async function ClosedPositionsPage({
                 </tr>
               ) : null}
               {campaigns.map((c) => {
-                const hasStock = c.legs.length > 0 || !c.cashflow.stocks.isZero();
+                const hasStock = c.hasStock;
                 return (
                   <tr key={c.id} className={rowClass}>
                     <td className={`${td} w-6`}>
@@ -174,7 +177,7 @@ export default async function ClosedPositionsPage({
                       {c.orderCount} ({c.holdingDays} Tage)
                     </td>
                     <td className={td}>
-                      <OptionStatsBadges stats={toOptionStats(c.optionStats)} />
+                      <OptionStatsBadges stats={c.optionStats} />
                     </td>
                   </tr>
                 );
@@ -209,7 +212,9 @@ export default async function ClosedPositionsPage({
                   <td className={td}>
                     <SelectedSum column="" format={{ kind: "hidden" }}>
                       <OptionStatsBadges
-                        stats={mergeOptionStats(campaigns.map((c) => c.optionStats))}
+                        stats={mergeOptionStats(
+                          campaigns.flatMap((c) => c.campaigns.map((k) => k.optionStats)),
+                        )}
                       />
                     </SelectedSum>
                   </td>
