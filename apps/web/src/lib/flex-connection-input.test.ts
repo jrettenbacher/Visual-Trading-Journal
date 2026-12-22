@@ -57,9 +57,21 @@ describe("Bearbeiten einer Verbindung", () => {
     expect(r.data).toEqual({
       label: "GmbH",
       queryId: "770789",
+      confirmQueryId: null,
       historyStart: "2022-01-01",
       tokenExpiresAt: null,
     });
     expect(parseConnectionEdit(form({ label: "", queryId: "x" })).success).toBe(false);
+  });
+
+  it("übernimmt die optionale Query-ID der Handelsbestätigungen", () => {
+    const ok = parseConnectionEdit(
+      form({ label: "GmbH", queryId: "770789", confirmQueryId: " 770791 " }),
+    );
+    expect(ok.data?.confirmQueryId).toBe("770791");
+    const bad = parseConnectionEdit(
+      form({ label: "GmbH", queryId: "770789", confirmQueryId: "x" }),
+    );
+    expect(bad.error?.issues[0]?.path).toEqual(["confirmQueryId"]);
   });
 });

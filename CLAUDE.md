@@ -81,6 +81,10 @@ Workspace-Pakete werden nicht gebaut, sondern als TypeScript-Quellen importiert
 - Eine Flex-Verbindung liefert ein oder mehrere Depots; IBKR-Limits gelten je Token, deshalb
   drosselt der Worker je Verbindung (Tabelle `flex_request`, 1 Anfrage/1,2 s, 10 je 61 s).
 - Die Web-App spricht nie mit IBKR; sie legt nur pg-boss-Jobs an (`enqueueFlexSync`).
+- Handelsbestätigungen (Flex-Query-Typ TCF, `queryIds.tradeConfirm`, optional) holt der Worker
+  werktags 15:30–23:00 Uhr alle 30 Minuten (Job-Modus `confirms`) in `trade_confirm`. Sie zählen
+  als vorläufige Ausführungen (`Execution.provisional`), nur nach dem letzten Stichtag der
+  Tagesabrechnung (`settledUntil()`) und ohne den Abgleich mit IBKR; Abgedecktes wird gelöscht.
 - Faktentabellen haben `ibkr_key` (IBKR-ID oder Hash über alle Attribute) und `raw` mit allen
   Flex-Attributen; Upsert immer über (Depot, ibkr_key).
 

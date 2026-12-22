@@ -117,12 +117,20 @@ export default async function ConnectionsPage() {
               <span className="text-xs text-muted">
                 {c.kind === "master" ? `Master ${c.masterAccountId}` : "Einzelkonto"} · Query{" "}
                 {c.queryIds.activity ?? "–"}
+                {c.queryIds.tradeConfirm
+                  ? ` · Handelsbestätigungen ${c.queryIds.tradeConfirm}`
+                  : ""}
               </span>
               <div className="sm:ml-auto">
                 <SyncButtons connectionId={c.id} historyComplete={c.backfillCompletedAt != null} />
               </div>
             </header>
 
+            {c.queryIds.tradeConfirm && c.lastConfirmError ? (
+              <p className="rounded border border-warning/40 bg-warning/10 p-2 text-sm text-warning">
+                Handelsbestätigungen: {c.lastConfirmError}
+              </p>
+            ) : null}
             {c.lastError ? (
               <p className="rounded border border-loss/40 bg-loss/10 p-2 text-sm text-loss">
                 {c.lastError}
@@ -270,6 +278,7 @@ export default async function ConnectionsPage() {
                 id: c.id,
                 label: c.label,
                 queryId: c.queryIds.activity ?? "",
+                confirmQueryId: c.queryIds.tradeConfirm ?? "",
                 historyStart: c.historyStart,
                 tokenExpiresAt: c.tokenExpiresAt?.toISOString().slice(0, 10) ?? null,
               }}

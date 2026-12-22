@@ -51,3 +51,48 @@ export async function enqueueDueDailyImports(
   }
   return ids;
 }
+
+/** Handelsbestätigungen: werktags während der US-Handelszeit (Berlin) alle 30 Minuten. */
+export const CONFIRMS_WINDOW = { from: "15:30", to: "23:00" } as const;
+export const CONFIRMS_INTERVAL_MS = 30 * 60_000;
+
+/** Sind die Handelsbestätigungen einer Verbindung fällig? */
+export function isConfirmImportDue(lastConfirmAt: Date | null, now = new Date()): boolean {
+  const { time } = berlinParts(now);
+  const weekday = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Europe/Berlin",
+    weekday: "short",
+  }).format(now);
+  if (weekday === "Sat" || weekday === "Sun") return false;
+  if (time < CONFIRMS_WINDOW.from || time > CONFIRMS_WINDOW.to) return false;
+  return !lastConfirmAt || now.getTime() - lastConfirmAt.getTime() >= CONFIRMS_INTERVAL_MS - 60_000;
+}
+
+/**
+ * Legt für Verbindungen mit Handelsbestätigungs-Query einen Abruf an, wenn er
+ * fällig ist und die Historie vollständig geladen ist.
+ */
+export async function enqueueDueConfirmImports(
+  db: Database,
+  boss: PgBoss,
+  now = new Date(),
+): Promise<string[]> {
+  const connections = await db
+    .select({
+      id: schema.flexConnection.id,
+      queryIds: schema.flexConnection.queryIds,
+      lastConfirmAt: schema.flexConnection.lastConfirmAt,
+      backfillCompletedAt: schema.flexConnection.backfillCompletedAt,
+    })
+    .from(schema.flexConnection)
+    .where(isNotNull(schema.flexConnection.tokenCiphertext));
+  const ids: string[] = [];
+  for (const c of connections) {
+    if (!c.queryIds.tradeConfirm || !c.backfillCompletedAt) continue;
+    if (!isConfirmImportDue(c.lastConfirmAt, now)) continue;
+    const data: FlexSyncJob = { connectionId: c.id, mode: "confirms", trigger: "schedule" };
+    const id = await boss.send(FLEX_SYNC_QUEUE, data, { singletonKey: c.id });
+    if (id) ids.push(id);
+  }
+  return ids;
+}

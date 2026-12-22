@@ -317,6 +317,11 @@ export interface FlexStatement {
   accountInfo: AccountInfo | null;
   instruments: Instrument[];
   trades: Trade[];
+  /**
+   * Vorläufige Ausführungen aus der Handelsbestätigungs-Query (laufender Tag).
+   * Der Rechenkern übernimmt sie nur, wenn `trades` dieselbe tradeID nicht hat.
+   */
+  provisionalTrades?: Trade[];
   closedLots: ClosedLot[];
   optionEvents: OptionEvent[];
   cashTransactions: CashTransaction[];

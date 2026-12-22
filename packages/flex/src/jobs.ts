@@ -8,7 +8,9 @@ export type FlexSyncMode =
   /** Letzte Tage nachladen (täglicher Lauf und Knopf "Aktualisieren"). */
   | "daily"
   /** Historie seit Kontoeröffnung in 365-Tage-Blöcken; setzt nach Abbruch fort. */
-  | "backfill";
+  | "backfill"
+  /** Nur Handelsbestätigungen des laufenden Tages (vorläufige Trades). */
+  | "confirms";
 
 export interface FlexSyncJob {
   connectionId: string;

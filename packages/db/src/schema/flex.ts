@@ -186,6 +186,24 @@ export const trade = pgTable(
   ],
 );
 
+/**
+ * Handelsbestätigungen des laufenden Tages (Flex-Query-Typ TCF), roh mit den
+ * Feldnamen der Bestätigung. Vorläufig: sobald die Tagesabrechnung den Tag
+ * abdeckt, zählt nur noch `trade`; der Worker löscht abgedeckte Zeilen.
+ */
+export const tradeConfirm = pgTable(
+  "trade_confirm",
+  {
+    ...factColumns(),
+    conid: text("conid").notNull(),
+    tradeDate: date("trade_date"),
+  },
+  (t) => [
+    uniqueIndex("trade_confirm_account_key_uq").on(t.accountId, t.ibkrKey),
+    index("trade_confirm_account_date_idx").on(t.accountId, t.tradeDate),
+  ],
+);
+
 /** Von IBKR geschlossene FIFO-Lots, zum Abgleich mit dem eigenen FIFO (M2). */
 export const ibkrClosedLot = pgTable(
   "ibkr_closed_lot",

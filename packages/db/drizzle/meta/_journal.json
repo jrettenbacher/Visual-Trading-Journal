@@ -43,6 +43,13 @@
       "when": 1797876722353,
       "tag": "0005_lot_method",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797926576279,
+      "tag": "0006_trade_confirm",
+      "breakpoints": true
     }
   ]
 }

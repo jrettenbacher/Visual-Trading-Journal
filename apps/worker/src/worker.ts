@@ -60,6 +60,9 @@ export async function startWorker(
       emitOps(OPS_EVENTS.flexSyncRetry, { ...base, message: errorMessage(err) }, "warning");
       throw err;
     }
+    // Handelsbestätigungen laufen tagsüber alle 30 Minuten; Fehler stehen an
+    // der Verbindung (last_confirm_error), keine Betriebsereignisse.
+    if (job.data.mode === "confirms" && !result.error) return;
     if (result.error) {
       emitOps(
         OPS_EVENTS.flexSyncFailed,

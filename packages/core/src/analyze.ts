@@ -40,6 +40,13 @@ export function analyze(input: CoreInput): Analysis {
   ) as Map<string, "lofo">;
   const fifo =
     methods.size > 0 ? runFifo(executions, input.positionTransfers, splits, methods) : strictFifo;
+  // Der Abgleich vergleicht mit den IBKR-Positionen der letzten
+  // Tagesabrechnung; vorläufige Ausführungen danach zählen dort nicht.
+  const settled = executions.filter((e) => !e.provisional);
+  const reconcileFifo =
+    settled.length === executions.length
+      ? strictFifo
+      : runFifo(settled, input.positionTransfers, splits);
   const latest = new Map<string, string>();
   for (const p of input.openPositions) {
     const cur = latest.get(p.accountId);
@@ -62,8 +69,8 @@ export function analyze(input: CoreInput): Analysis {
       starts: input.campaignStarts,
     }),
     reconciliation: reconcile({
-      executions,
-      fifo: strictFifo,
+      executions: settled,
+      fifo: reconcileFifo,
       openPositions: input.openPositions,
     }),
     syntheticExpiries: expiries.executions,

@@ -57,6 +57,11 @@ export interface Execution {
   transactionType: string | null;
   /** fifoPnlRealized von IBKR zum Abgleich. */
   ibkrRealized: Decimal | null;
+  /**
+   * Aus der Handelsbestätigung des laufenden Tages, noch nicht in der
+   * Tagesabrechnung. Zählt in Positionen und Trades, nicht im Abgleich.
+   */
+  provisional?: boolean;
 }
 
 /** Wertpapierübertrag (Flex `Transfer` mit conid). Öffnet bzw. schließt Lots ohne Realisierung. */
