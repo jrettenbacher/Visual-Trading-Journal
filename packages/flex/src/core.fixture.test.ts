@@ -452,6 +452,16 @@ describe("Fixture lot-methods (FIFO und LOFO je Depot)", () => {
     expect(camp?.history.effectiveIfAssigned).toBe(false);
   });
 
+  it("Ø Kaufwert = Einstand der offenen Aktien − realisierte Aktienergebnisse", () => {
+    // FIFO: 4.001 − 998; LOFO: 5.001 − 1.998 → beide 3.003 (= −Σ Aktien-Cashflow)
+    for (const a of [fifo, lofo]) {
+      const camp = a.campaigns.find((c) => c.symbol === "LOT");
+      expect(s(camp?.history.realizedStocks)).toBe(s(realizedOf(a, "980001")));
+      expect(s(camp?.history.stockNetCost)).toBe("3003");
+      expect(s(camp?.history.stockNetAvg)).toBe("30.03");
+    }
+  });
+
   it("der Abgleich mit IBKR bleibt auch bei LOFO bei FIFO", () => {
     expect(lofo.reconciliation.ok).toBe(true);
     expect(lofo.reconciliation.realized).toEqual([]);

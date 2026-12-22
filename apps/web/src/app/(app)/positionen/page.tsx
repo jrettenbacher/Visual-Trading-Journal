@@ -164,7 +164,7 @@ export default async function OpenPositionsPage({
       stock: legs.find((l) => l.putCall == null)?.qty.toString() ?? null,
       calls: legs.find((l) => l.putCall === "C")?.qty.toString() ?? null,
       puts: legs.find((l) => l.putCall === "P")?.qty.toString() ?? null,
-      stockCost: cv(c.stock.cost),
+      stockCost: cv(h.stockNetCost),
       orders: String(h.orderCount),
       cash: cv(h.cashflow.total),
       cashOpt: cv(h.cashflow.options),
@@ -183,7 +183,7 @@ export default async function OpenPositionsPage({
       else if (l.putCall === "P") sum.puts = sum.puts.plus(l.qty);
       else sum.stock = sum.stock.plus(l.qty);
     }
-    sum.stockCost = sum.stockCost.plus(conv(c.stock.cost, c.currency));
+    sum.stockCost = sum.stockCost.plus(conv(h.stockNetCost ?? ZERO, c.currency));
     sum.orders += h.orderCount;
     sum.cash = sum.cash.plus(conv(h.cashflow.total, c.currency));
     sum.cashOpt = sum.cashOpt.plus(conv(h.cashflow.options, c.currency));
@@ -249,8 +249,8 @@ export default async function OpenPositionsPage({
             <span className="text-muted">- / -</span>
           ) : (
             <>
-              <Amount value={c.stock.cost} currency={ccyC} /> /{" "}
-              <Amount value={c.stock.avgCost} currency={ccyC} />
+              <Amount value={h.stockNetCost} currency={ccyC} /> /{" "}
+              <Amount value={h.stockNetAvg} currency={ccyC} />
             </>
           )}
         </td>
@@ -463,7 +463,7 @@ export default async function OpenPositionsPage({
                   column="kaufwert"
                   align="right"
                   first="desc"
-                  hint={`Einstand der offenen Aktien-Lots (${lotMethodLabel(p)}) und je Aktie. Optionsprämien sind nicht eingerechnet.`}
+                  hint={`Einstand der offenen Aktien-Lots (${lotMethodLabel(p)}) abzüglich realisierter Aktiengewinne (zuzüglich -verluste) aller Runden des Basiswerts, gesamt und je Aktie. Optionsprämien sind nicht eingerechnet.`}
                   {...sh}
                 />
                 <SortTh
