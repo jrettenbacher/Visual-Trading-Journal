@@ -155,6 +155,7 @@ export default async function OpenPositionsPage({
 
   const values: Record<string, RowValues> = {};
   const rows = campaigns.map((c) => {
+    const h = c.history;
     const legs = legTotals(c);
     const m = markOf(p, c);
     const stockValue = m?.value ?? null;
@@ -164,31 +165,31 @@ export default async function OpenPositionsPage({
       calls: legs.find((l) => l.putCall === "C")?.qty.toString() ?? null,
       puts: legs.find((l) => l.putCall === "P")?.qty.toString() ?? null,
       stockCost: cv(c.stock.cost),
-      orders: String(c.orderCount),
-      cash: cv(c.cashflow.total),
-      cashOpt: cv(c.cashflow.options),
-      cashStk: cv(c.cashflow.stocks),
+      orders: String(h.orderCount),
+      cash: cv(h.cashflow.total),
+      cashOpt: cv(h.cashflow.options),
+      cashStk: cv(h.cashflow.stocks),
       stockValue: cv(stockValue),
-      profit: cv(c.profit),
+      profit: cv(h.profit),
       bound: cv(c.bound),
       invested: cv(c.investedLong.plus(c.investedShort)),
       long: cv(c.investedLong),
       short: cv(c.investedShort),
     };
     const base = c.investedLong.plus(c.bound);
-    const profitPct = c.profit && base.gt(0) ? c.profit.div(base) : null;
+    const profitPct = h.profit && base.gt(0) ? h.profit.div(base) : null;
     for (const l of legs) {
       if (l.putCall === "C") sum.calls = sum.calls.plus(l.qty);
       else if (l.putCall === "P") sum.puts = sum.puts.plus(l.qty);
       else sum.stock = sum.stock.plus(l.qty);
     }
     sum.stockCost = sum.stockCost.plus(conv(c.stock.cost, c.currency));
-    sum.orders += c.orderCount;
-    sum.cash = sum.cash.plus(conv(c.cashflow.total, c.currency));
-    sum.cashOpt = sum.cashOpt.plus(conv(c.cashflow.options, c.currency));
-    sum.cashStk = sum.cashStk.plus(conv(c.cashflow.stocks, c.currency));
+    sum.orders += h.orderCount;
+    sum.cash = sum.cash.plus(conv(h.cashflow.total, c.currency));
+    sum.cashOpt = sum.cashOpt.plus(conv(h.cashflow.options, c.currency));
+    sum.cashStk = sum.cashStk.plus(conv(h.cashflow.stocks, c.currency));
     sum.stockValue = sum.stockValue.plus(conv(stockValue, c.currency));
-    sum.profit = sum.profit.plus(conv(c.profit, c.currency));
+    sum.profit = sum.profit.plus(conv(h.profit, c.currency));
     sum.bound = sum.bound.plus(conv(c.bound, c.currency));
     sum.long = sum.long.plus(conv(c.investedLong, c.currency));
     sum.short = sum.short.plus(conv(c.investedShort, c.currency));
@@ -235,14 +236,13 @@ export default async function OpenPositionsPage({
         </td>
         <td className={td}>{c.nextExpiry ? fmtDaysUntil(c.nextExpiry, t) : ""}</td>
         <td className={`${td} text-right`}>
-          {c.stock.effectiveCost ? (
-            <>
-              <Amount value={c.stock.effectiveCost} currency={ccyC} />{" "}
-              <span className="text-muted">
-                (<Amount value={c.stock.avgCost} currency={ccyC} colored={false} />)
-              </span>
-            </>
-          ) : null}
+          {h.effectiveCost == null ? null : h.effectiveIfAssigned ? (
+            <span className="text-muted" title="Break-even bei Zuteilung der Short Puts">
+              (<Amount value={h.effectiveCost} currency={ccyC} colored={false} />)
+            </span>
+          ) : (
+            <Amount value={h.effectiveCost} currency={ccyC} />
+          )}
         </td>
         <td className={`${td} text-right`}>
           {c.stock.quantity.isZero() ? (
@@ -254,11 +254,11 @@ export default async function OpenPositionsPage({
             </>
           )}
         </td>
-        <td className={`${td} text-right`}>{c.orderCount}</td>
+        <td className={`${td} text-right`}>{h.orderCount}</td>
         <td className={`${td} text-right`}>
-          <Amount value={c.cashflow.total} currency={ccyC} /> /{" "}
-          <Amount value={c.cashflow.options} currency={ccyC} /> /{" "}
-          <Amount value={c.cashflow.stocks} currency={ccyC} />
+          <Amount value={h.cashflow.total} currency={ccyC} /> /{" "}
+          <Amount value={h.cashflow.options} currency={ccyC} /> /{" "}
+          <Amount value={h.cashflow.stocks} currency={ccyC} />
         </td>
         <td className={`${td} text-right`}>
           {m ? (
@@ -271,7 +271,7 @@ export default async function OpenPositionsPage({
           )}
         </td>
         <td className={`${td} text-right`}>
-          <Amount value={c.profit} currency={ccyC} /> / <Pct value={profitPct} />
+          <Amount value={h.profit} currency={ccyC} /> / <Pct value={profitPct} />
         </td>
         <td className={`${td} text-right`}>
           <Amount value={c.bound} currency={ccyC} digits={0} dash />
@@ -304,7 +304,7 @@ export default async function OpenPositionsPage({
           />
         </td>
         <td className={td}>
-          <OptionStatsBadges stats={toOptionStats(c.optionStats)} />
+          <OptionStatsBadges stats={toOptionStats(h.optionStats)} />
         </td>
       </tr>
     );
@@ -455,7 +455,7 @@ export default async function OpenPositionsPage({
                   label="Effektiver Einstiegspreis / (nach Einbuchen)"
                   column="einstieg"
                   align="right"
-                  hint="Einstand der Aktien abzüglich aller Netto-Prämien der Kampagne je Aktie; in Klammern der Ø Kaufwert, zu dem die Aktien eingebucht sind"
+                  hint="−Σ Cashflow aller Trades des Basiswerts je Aktie (Aktien und Optionen, nach Gebühren). Ohne Aktien in Klammern: Break-even bei Zuteilung der Short Puts = Strike − Cashflow je Aktie"
                   {...sh}
                 />
                 <SortTh
@@ -471,7 +471,7 @@ export default async function OpenPositionsPage({
                   column="trades"
                   align="right"
                   first="desc"
-                  hint="Anzahl Orders der Kampagne; Teilausführungen zählen einmal"
+                  hint="Anzahl Orders aller Runden des Basiswerts (seit „Hier neue Position beginnen“); Teilausführungen zählen einmal"
                   {...sh}
                 />
                 <SortTh
@@ -479,7 +479,7 @@ export default async function OpenPositionsPage({
                   column="cashflow"
                   align="right"
                   first="desc"
-                  hint="Summe aller Zu- und Abflüsse der Kampagne nach Gebühren, aufgeteilt in Optionen und Aktien"
+                  hint="Summe aller Zu- und Abflüsse aller Trades des Basiswerts nach Gebühren, aufgeteilt in Optionen und Aktien"
                   {...sh}
                 />
                 <SortTh
@@ -487,7 +487,7 @@ export default async function OpenPositionsPage({
                   column="wert"
                   align="right"
                   first="desc"
-                  hint="Marktwert der Aktien und Kurs laut letztem IBKR-Positionsbericht"
+                  hint="Marktwert der Aktien und Kurs laut letztem IBKR-Positionsbericht; bei Index-Optionen der Indexstand"
                   {...sh}
                 />
                 <SortTh
@@ -503,7 +503,7 @@ export default async function OpenPositionsPage({
                   column="kapitalbedarf"
                   align="right"
                   first="desc"
-                  hint="Strike × Multiplikator × Kontrakte ungedeckter Short-Optionen (gebundenes Kapital)"
+                  hint="Strike × Multiplikator × Kontrakte ungedeckter Short-Optionen; bei Spreads nur die Spreadbreite, bei Short Calls und Puts zugleich nur die größere Seite"
                   {...sh}
                 />
                 <SortTh
@@ -627,7 +627,7 @@ export default async function OpenPositionsPage({
                   <td className={td}>
                     <SelectedSum column="" format={{ kind: "hidden" }}>
                       <OptionStatsBadges
-                        stats={mergeOptionStats(campaigns.map((c) => c.optionStats))}
+                        stats={mergeOptionStats(campaigns.map((c) => c.history.optionStats))}
                       />
                     </SelectedSum>
                   </td>

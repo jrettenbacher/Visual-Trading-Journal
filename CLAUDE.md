@@ -100,7 +100,12 @@ Workspace-Pakete werden nicht gebaut, sondern als TypeScript-Quellen importiert
 - Zuteilung: Short-Option wird ausgeübt, Aktien-Lot zum Strike entsteht.
 - Cashflow pro Aktie = Netto-Prämie nach Gebühren / (Kontrakte × Multiplikator).
 - Rendite Teilkapital = Cashflow pro Aktie / Strike.
-- Effektiver Einstand = (Einstand der Aktien − Summe Netto-Prämien der Kampagne) / Aktienanzahl.
+- Effektiver Einstand = (Einstand der Aktien − Summe Netto-Prämien der Kampagne) / Aktienanzahl
+  (je Kampagne, Detailseite). Offene Positionen rechnen über die Historie des Basiswerts im Depot
+  (`Campaign.history`: alle Runden seit dem letzten "Hier neue Position beginnen"):
+  Effektiver Einstiegspreis = −Σ Cashflow / Aktien, ohne Aktien Break-even bei Zuteilung der
+  Short Puts = Strike − Σ Cashflow je Einheit.
+- Kapitalbedarf: Spreads binden nur die Spreadbreite, Strangles nur die größere Seite.
 
 ## Tests
 

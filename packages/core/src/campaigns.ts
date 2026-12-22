@@ -36,6 +36,27 @@ export interface CampaignLeg {
   cost: Decimal;
 }
 
+export interface CampaignHistory {
+  firstDateTime: IsoDateTime;
+  firstDate: IsoDate;
+  /** Anzahl Runden (Kampagnen) in der Historie, diese eingeschlossen. */
+  campaignCount: number;
+  orderCount: number;
+  cashflow: { total: Decimal; options: Decimal; stocks: Decimal };
+  realized: Decimal;
+  optionStats: OptionKindStats[];
+  /** Σ Cashflow der Historie + Marktwert der offenen Bestände. */
+  profit: Decimal | null;
+  /**
+   * Effektiver Einstiegspreis je Aktie = −Σ Cashflow der Historie / Aktien.
+   * Ohne Aktien, aber mit Short Puts: Break-even bei Zuteilung =
+   * Ø Strike der Short Puts − Σ Cashflow je Einheit (Kontrakte × Multiplikator).
+   */
+  effectiveCost: Decimal | null;
+  /** true, wenn effectiveCost der Break-even bei Zuteilung ist (keine Aktien). */
+  effectiveIfAssigned: boolean;
+}
+
 export interface Campaign {
   /** Stabil: `accountId|underlyingKey|ersterZeitpunkt`. */
   id: string;
@@ -79,6 +100,12 @@ export interface Campaign {
   profit: Decimal | null;
   /** Vom Nutzer begonnen ("Hier neue Position beginnen"). */
   manualStart: boolean;
+  /**
+   * Summen über die Historie des Basiswerts im Depot bis einschließlich dieser
+   * Kampagne: alle vorherigen Runden ab dem letzten manuellen Beginn ("Hier
+   * neue Position beginnen"), sonst ab dem ersten Trade.
+   */
+  history: CampaignHistory;
   /** Bestände, die beim manuellen Beginn zum Einstand übernommen wurden. */
   carriedIn: CampaignLeg[];
   /** Bestände, die an die folgende (manuell begonnene) Kampagne übergingen. */
@@ -265,7 +292,8 @@ export function buildCampaigns(params: {
     ]),
   );
 
-  return drafts.map((d): Campaign => {
+  const closingsOf = new Map<string, FifoResult["closings"]>();
+  const built = drafts.map((d): Omit<Campaign, "history"> => {
     const first = d.events[0];
     const last = d.events[d.events.length - 1];
     if (!first || !last) throw new Error("leere Kampagne");
@@ -344,9 +372,11 @@ export function buildCampaigns(params: {
       marketValue = ZERO;
     }
     const total = options.plus(stocks);
+    const id = `${d.accountId}|${d.underlyingKey}|${first.dateTime}`;
+    closingsOf.set(id, closings);
 
     return {
-      id: `${d.accountId}|${d.underlyingKey}|${first.dateTime}`,
+      id,
       accountId: d.accountId,
       underlyingKey: d.underlyingKey,
       symbol: d.symbol,
@@ -381,6 +411,71 @@ export function buildCampaigns(params: {
       carriedOut: d.carriedOut,
     };
   });
+  return withHistory(built, closingsOf);
+}
+
+/** Ergänzt jede Kampagne um die Summen ihrer Historie (siehe Campaign.history). */
+function withHistory(
+  campaigns: Omit<Campaign, "history">[],
+  closingsOf: ReadonlyMap<string, FifoResult["closings"]>,
+): Campaign[] {
+  const chains = new Map<string, Omit<Campaign, "history">[]>();
+  for (const c of campaigns) {
+    const k = `${c.accountId}|${c.underlyingKey}`;
+    chains.set(k, [...(chains.get(k) ?? []), c]);
+  }
+  const history = new Map<string, CampaignHistory>();
+  for (const chain of chains.values()) {
+    chain.sort((a, b) => (a.firstDateTime < b.firstDateTime ? -1 : 1));
+    let start = 0;
+    chain.forEach((c, i) => {
+      if (c.manualStart) start = i;
+      const part = chain.slice(start, i + 1);
+      const sum = (f: (x: Omit<Campaign, "history">) => Decimal) =>
+        part.reduce((a, x) => a.plus(f(x)), ZERO);
+      const total = sum((x) => x.cashflow.total);
+      const first = part[0] ?? c;
+      history.set(c.id, {
+        firstDateTime: first.firstDateTime,
+        firstDate: first.firstDate,
+        campaignCount: part.length,
+        orderCount: part.reduce((n, x) => n + x.orderCount, 0),
+        cashflow: {
+          total,
+          options: sum((x) => x.cashflow.options),
+          stocks: sum((x) => x.cashflow.stocks),
+        },
+        realized: sum((x) => x.realized),
+        optionStats: optionStats(part.flatMap((x) => closingsOf.get(x.id) ?? [])),
+        profit: c.marketValue == null ? null : total.plus(c.marketValue),
+        ...effectiveCost(c, total),
+      });
+    });
+  }
+  return campaigns.map((c) => ({ ...c, history: history.get(c.id) as CampaignHistory }));
+}
+
+function effectiveCost(
+  c: Omit<Campaign, "history">,
+  total: Decimal,
+): Pick<CampaignHistory, "effectiveCost" | "effectiveIfAssigned"> {
+  if (c.status !== "open") return { effectiveCost: null, effectiveIfAssigned: false };
+  if (c.stock.quantity.gt(0)) {
+    return { effectiveCost: total.neg().div(c.stock.quantity), effectiveIfAssigned: false };
+  }
+  if (!c.stock.quantity.isZero()) return { effectiveCost: null, effectiveIfAssigned: false };
+  let units = ZERO;
+  let strikes = ZERO;
+  for (const l of c.legs) {
+    if (!isOption(l.instrument) || l.instrument.putCall !== "P" || !l.quantity.isNegative()) {
+      continue;
+    }
+    const n = l.quantity.abs().times(l.instrument.multiplier);
+    units = units.plus(n);
+    strikes = strikes.plus((l.instrument.strike ?? ZERO).times(n));
+  }
+  if (units.isZero()) return { effectiveCost: null, effectiveIfAssigned: false };
+  return { effectiveCost: strikes.minus(total).div(units), effectiveIfAssigned: true };
 }
 
 /** Verlauf eines Lots: ursprünglicher Einstand und Teilschließungen. */
