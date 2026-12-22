@@ -84,4 +84,61 @@ describe("Kapitalbindung", () => {
     expect(o.cashRatio?.times(100).toFixed(1)).toBe("-427.1");
     expect(o.leverage?.toFixed(1)).toBe("5.3");
   });
+
+  it("bindet bei Spreads nur die Spreadbreite und bei Strangles die größere Seite", () => {
+    const SPX = { ...stock("SPX", "416843"), assetCategory: "IND" };
+    const caps = capitalByUnderlying([
+      // Bull-Put-Spread: −10 P 6940 / +10 P 6890 → 50 × 100 × 10 = 50.000 $
+      {
+        accountId: "U1",
+        instrument: option(SPX, "s1", "P", "6940", "2026-12-23"),
+        quantity: d("-10"),
+        cost: d("-3590.59"),
+      },
+      {
+        accountId: "U1",
+        instrument: option(SPX, "s2", "P", "6890", "2026-12-23"),
+        quantity: d("10"),
+        cost: d("2509.41"),
+      },
+      // Short Strangle RUT −2 C 3090 / −2 P 2280 → nur die Call-Seite (618.000 $)
+      {
+        accountId: "U1",
+        instrument: option(RUT, "r1", "C", "3090", "2026-12-18"),
+        quantity: d("-2"),
+        cost: d("-500"),
+      },
+      {
+        accountId: "U1",
+        instrument: option(RUT, "r2", "P", "2280", "2026-12-18"),
+        quantity: d("-2"),
+        cost: d("-400"),
+      },
+    ]);
+    const spx = caps.find((c) => c.symbol === "SPX");
+    expect(spx?.bound.toString()).toBe("50000");
+    expect(spx?.invested.toString()).toBe("2509.41");
+    const rut = caps.find((c) => c.symbol === "RUT");
+    expect(rut?.bound.toString()).toBe("618000");
+    expect(rut?.byType["-P"].toString()).toBe("0");
+    expect(rut?.boundByConid.get("r2")?.toString()).toBe("0");
+  });
+
+  it("deckt keinen Short mit einer Long-Option, die früher verfällt", () => {
+    const caps = capitalByUnderlying([
+      {
+        accountId: "U1",
+        instrument: option(TQQQ, "a", "P", "50", "2026-12-18"),
+        quantity: d("-1"),
+        cost: d("-100"),
+      },
+      {
+        accountId: "U1",
+        instrument: option(TQQQ, "b", "P", "45", "2026-12-11"),
+        quantity: d("1"),
+        cost: d("40"),
+      },
+    ]);
+    expect(caps[0]?.bound.toString()).toBe("5000");
+  });
 });

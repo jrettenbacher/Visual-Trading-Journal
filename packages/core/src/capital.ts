@@ -17,8 +17,10 @@ import { type CurrencyCode, type Money, money } from "./money.ts";
  * - Gebunden: Short-Optionen, die bei Ausübung Kapital binden:
  *   Strike × Multiplikator × Kontrakte, auch bei Index-Optionen. Short Calls,
  *   die durch Aktien im selben Konto gedeckt sind, binden nichts (ebenso
- *   Short Puts, die durch Leerverkäufe gedeckt sind). Leerverkaufte Aktien
- *   binden ihren Einstand.
+ *   Short Puts, die durch Leerverkäufe gedeckt sind). Durch gekaufte Optionen
+ *   abgesicherte Shorts (Spread) binden nur die Spreadbreite; bei Short Calls
+ *   und Short Puts zugleich (Strangle) zählt nur die größere Seite.
+ *   Leerverkaufte Aktien binden ihren Einstand.
  * - Freies Kapital = Cash − gebunden, gehebelt = Betrag, um den es negativ ist.
  * - Cashquote = frei / (Cash + investiert), Hebel = (gebunden + investiert) / (Cash + investiert).
  */
@@ -126,25 +128,66 @@ export function capitalByUnderlying(holdings: readonly Holding[]): UnderlyingCap
     }
 
     // Deckung: Short Calls durch Long-Aktien, Short Puts durch Short-Aktien,
-    // jeweils niedrigster Strike zuerst.
+    // jeweils niedrigster Strike zuerst. Was danach offen ist, sichern gekaufte
+    // Optionen derselben Art mit gleichem oder späterem Verfall ab (Spread):
+    // gebunden ist dann nur die Spreadbreite.
+    const longPool = (putCall: "C" | "P") =>
+      options
+        .filter((h) => h.quantity.gt(0) && h.instrument.putCall === putCall)
+        .map((h) => ({ instrument: h.instrument, free: h.quantity }))
+        // Beste Absicherung zuerst: Puts mit hohem, Calls mit niedrigem Strike.
+        .sort((a, b) => {
+          const c = (a.instrument.strike ?? ZERO).cmp(b.instrument.strike ?? ZERO);
+          return putCall === "P" ? -c : c;
+        });
+    const sideBound = { C: ZERO, P: ZERO };
     const cover = (putCall: "C" | "P", shares: Decimal) => {
       let free = shares;
+      const longs = longPool(putCall);
       const shorts = options
         .filter((h) => h.quantity.lt(0) && h.instrument.putCall === putCall)
         .sort((a, b) => (a.instrument.strike ?? ZERO).cmp(b.instrument.strike ?? ZERO));
       for (const o of shorts) {
         const mult = o.instrument.multiplier;
+        const strike = o.instrument.strike ?? ZERO;
         const contracts = o.quantity.abs();
         const coverable = mult.gt(0) ? Decimal.min(contracts, free.div(mult).floor()) : ZERO;
         free = free.minus(coverable.times(mult));
-        const uncovered = contracts.minus(coverable);
-        const bound = (o.instrument.strike ?? ZERO).times(mult).times(uncovered);
+        let uncovered = contracts.minus(coverable);
+        let bound = ZERO;
+        for (const l of longs) {
+          if (uncovered.isZero()) break;
+          if (l.free.isZero()) continue;
+          const expiry = o.instrument.expiry;
+          const longExpiry = l.instrument.expiry;
+          if (expiry && longExpiry && longExpiry < expiry) continue;
+          const n = Decimal.min(uncovered, l.free);
+          const longStrike = l.instrument.strike ?? ZERO;
+          const width = putCall === "P" ? strike.minus(longStrike) : longStrike.minus(strike);
+          bound = bound.plus(Decimal.max(width, ZERO).times(mult).times(n));
+          l.free = l.free.minus(n);
+          uncovered = uncovered.minus(n);
+        }
+        bound = bound.plus(strike.times(mult).times(uncovered));
         boundByConid.set(o.instrument.conid, bound);
-        add(putCall === "C" ? "-C" : "-P", bound);
+        sideBound[putCall] = sideBound[putCall].plus(bound);
       }
     };
     cover("C", longShares);
     cover("P", shortShares);
+    // Short Calls und Short Puts auf denselben Basiswert (Strangle) können
+    // nicht beide ins Geld laufen: gebunden ist nur die größere Seite.
+    if (sideBound.C.gt(0) && sideBound.P.gt(0)) {
+      const drop: "C" | "P" = sideBound.C.gte(sideBound.P) ? "P" : "C";
+      sideBound[drop] = ZERO;
+      for (const o of options) {
+        if (o.quantity.lt(0) && o.instrument.putCall === drop) {
+          boundByConid.set(o.instrument.conid, ZERO);
+        }
+      }
+    }
+    add("-C", sideBound.C);
+    add("-P", sideBound.P);
 
     out.push({
       accountId: first.accountId,

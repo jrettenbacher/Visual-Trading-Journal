@@ -91,6 +91,51 @@ describe("Fixture wheel-campaign (EUR-Konto mit USD-Optionen)", () => {
     expect(s(stats["-C"]?.closed.share)).toBe("0.5");
   });
 
+  it("summiert die Historie des Basiswerts über alle Runden", () => {
+    const [first, wheel] = a.campaigns.filter((c) => c.symbol === "XYZ");
+    expect(first?.history.campaignCount).toBe(1);
+    expect(wheel?.history).toMatchObject({
+      campaignCount: 2,
+      orderCount: 10,
+      firstDate: "2025-01-06",
+    });
+    // 297,90 + 965,80
+    expect(s(wheel?.history.cashflow.total)).toBe("1263.7");
+    expect(s(wheel?.history.cashflow.options)).toBe("763.7");
+    const stats = Object.fromEntries((wheel?.history.optionStats ?? []).map((o) => [o.kind, o]));
+    const put = (c: typeof first, k: "expired" | "assigned") =>
+      c?.optionStats.find((o) => o.kind === "-P")?.[k].contracts ?? new Decimal(0);
+    // −P: verfallene Kontrakte der ersten Runde, zugeteilte der zweiten
+    expect(s(stats["-P"]?.expired.contracts)).toBe(
+      s(put(first, "expired").plus(put(wheel, "expired"))),
+    );
+    expect(s(stats["-P"]?.assigned.contracts)).toBe(
+      s(put(first, "assigned").plus(put(wheel, "assigned"))),
+    );
+    expect(stats["-P"]?.expired.contracts.gt(0)).toBe(true);
+    expect(stats["-P"]?.assigned.contracts.gt(0)).toBe(true);
+    // Abgeschlossene Runden haben keinen Einstiegspreis
+    expect(wheel?.history.effectiveCost).toBeNull();
+  });
+
+  it("beginnt die Historie beim manuellen Neubeginn", () => {
+    const split = analyze({
+      ...input,
+      campaignStarts: [{ accountId: wheelAccount, executionKey: "5100000009" }],
+    });
+    const xyz = split.campaigns.filter((c) => c.symbol === "XYZ");
+    expect(xyz.map((c) => c.history.campaignCount)).toEqual([1, 2, 1]);
+  });
+
+  it("rechnet beim Index-Short-Put den Break-even bei Zuteilung", () => {
+    const rut = a.campaigns.find((c) => c.symbol === "RUT");
+    const total = rut?.history.cashflow.total ?? new Decimal(0);
+    expect(rut?.history.effectiveIfAssigned).toBe(true);
+    // Strike 2.000 − Cashflow je Einheit (1 Kontrakt × 100)
+    expect(s(rut?.history.effectiveCost)).toBe(s(new Decimal(2000).minus(total.div(100))));
+    expect(s(rut?.history.profit)).toBe(s(rut?.profit));
+  });
+
   it("zeigt laufende Summen je Geschäft der Wheel-Kampagne", () => {
     const wheel = a.campaigns.filter((c) => c.symbol === "XYZ")[1];
     if (!wheel) throw new Error("Wheel-Kampagne fehlt");
@@ -397,6 +442,14 @@ describe("Fixture lot-methods (FIFO und LOFO je Depot)", () => {
     expect(s(openOf(lofo, "980101")[0]?.cost)).toBe("-299");
     const camp = lofo.campaigns.find((c) => c.symbol === "LOT");
     expect(s(camp?.stock.avgCost)).toBe("50.01");
+  });
+
+  it("effektiver Einstiegspreis = −Σ Cashflow der Historie je Aktie", () => {
+    const camp = fifo.campaigns.find((c) => c.symbol === "LOT");
+    // −5.001 − 4.001 + 5.999 + 299 + 199 − 101 = −2.606 → 26,06 $ je Aktie
+    expect(s(camp?.history.cashflow.total)).toBe("-2606");
+    expect(s(camp?.history.effectiveCost)).toBe("26.06");
+    expect(camp?.history.effectiveIfAssigned).toBe(false);
   });
 
   it("der Abgleich mit IBKR bleibt auch bei LOFO bei FIFO", () => {
