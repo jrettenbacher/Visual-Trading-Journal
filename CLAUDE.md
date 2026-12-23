@@ -85,6 +85,10 @@ Workspace-Pakete werden nicht gebaut, sondern als TypeScript-Quellen importiert
   werktags 15:30–23:00 Uhr alle 30 Minuten (Job-Modus `confirms`) in `trade_confirm`. Sie zählen
   als vorläufige Ausführungen (`Execution.provisional`), nur nach dem letzten Stichtag der
   Tagesabrechnung (`settledUntil()`) und ohne den Abgleich mit IBKR; Abgedecktes wird gelöscht.
+- Indexstände (RUT, SPX) fehlen im Flex-Bericht: Der Worker holt IWM/SPY von Twelve Data
+  (`apps/worker/src/quotes`, Tabelle `market_quote`, nur mit `TWELVE_DATA_API_KEY`), die Web-App
+  nähert mit festem Faktor (`packages/core/src/index-proxy.ts`) und zeigt „≈“. Nur Anzeige, nie
+  Eingabe des Rechenkerns.
 - Faktentabellen haben `ibkr_key` (IBKR-ID oder Hash über alle Attribute) und `raw` mit allen
   Flex-Attributen; Upsert immer über (Depot, ibkr_key).
 

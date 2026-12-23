@@ -147,6 +147,22 @@ Betrieb fallen wenige MB am Tag an.
 - Zusätzliche Kosten für den Betrieb: Storage Account und Jobs für Sicherung und Test
   wenige Cent, Alarmregeln rund 3 € im Monat.
 
+## Indexstände (RUT, SPX)
+
+IBKR liefert im Flex-Bericht keinen Indexstand. Der Worker holt deshalb werktags in der
+US-Handelszeit alle 30 Minuten die Kurse der Fonds IWM und SPY von
+[Twelve Data](https://twelvedata.com) (`apps/worker/src/quotes`), die Oberfläche rechnet sie
+mit einem festen Faktor um und zeigt sie mit „≈“. Übertragen werden nur die beiden Kürzel.
+
+- **Einschalten:** Schlüssel als GitHub Secret `TWELVE_DATA_API_KEY` hinterlegen und
+  „Deploy Azure“ starten. Ohne Schlüssel gibt es keinen Abruf, das Feld bleibt leer.
+- **Nutzungsrecht:** Der Gratis-Tarif gilt laut Hilfeseite auch für Firmen intern, die
+  Preisseite nennt ihn „non-display“. Vor dem Einschalten beim Anbieter bestätigen lassen.
+- **Einmal im Jahr** die Faktoren in `packages/core/src/index-proxy.ts` gegen die echten
+  Indexstände prüfen.
+- Schlägt ein Abruf fehl, steht „Fondskurse nicht aktualisiert“ im Log, der letzte Kurs bleibt
+  mit seinem Zeitpunkt sichtbar. Es gibt dafür keinen Alarm.
+
 ## Einmalig von Hand
 
 Vor dem ersten Deployment mit diesem Stand (Azure CLI als Owner des Abonnements):

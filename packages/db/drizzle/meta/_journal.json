@@ -50,6 +50,13 @@
       "when": 1797926576279,
       "tag": "0006_trade_confirm",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797935061092,
+      "tag": "0007_market_quote",
+      "breakpoints": true
     }
   ]
 }
