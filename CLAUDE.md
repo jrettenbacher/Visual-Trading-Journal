@@ -20,7 +20,9 @@ Projektplan: https://claude.ai/artifact/4Cy7Ku16rYD7qpYZ2V9WKq
   (`campaignSteps()`); "Hier neue Position beginnen" speichert `campaign_start` (tradeID), der
   Rechenkern liest es als `CoreInput.campaignStarts`. Strategien (`/strategien`, Tabellen
   `strategy` und `strategy_assignment` in `schema/strategy.ts`, Auswertung in `lib/strategies.ts`):
-  Dokumentation als Markdown in der Datenbank, Zuordnung je Depot und Basiswert
+  Dokumentation als Markdown in der Datenbank, Zuordnung je Depot und Basiswert. Grid-Pläne mit
+  Historie in `strategy_grid`, Level aus `gridPlan()` (`packages/core/src/grid.ts`), Regelprüfung
+  und heutiger Stand in `lib/grid-check.ts` (nur Anzeige)
 - `apps/worker`: pg-boss-Worker; Befehle `migrate`, `run-once` (Container Apps Job), `serve`,
   `recompute`, `backup`, `restore-test`, `restore <sicherung|latest> --yes`,
   `import-file <email> <datei.xml …>` (lokale Daten/E2E); rechnet nach jedem vollständigen Import Lots, Schließungen, Kampagnen und den
@@ -102,6 +104,8 @@ Workspace-Pakete werden nicht gebaut, sondern als TypeScript-Quellen importiert
   Nutzerdaten und gehören nicht ins Repo.
 - Cashflowrendite einer Strategie = Netto-Prämien des laufenden Jahres (inkl. gekaufter
   Absicherungen) / Einstand der offenen Aktien.
+- Grid-Plan: Einstiegsstufen je Strategie, Depot und Basiswert ab einem Tag; jedes Level liegt den
+  Abstand unter dem vorherigen Level. Neustart = neuer Plan, Trades zählen gegen den damals gültigen.
 - Risikoklasse und Branche: je Basiswert (conid), depotübergreifend; Freitext mit Vorschlägen.
 - Kampagne: alle Trades eines Basiswerts von der Eröffnung bis Aktien und Optionen auf null stehen.
 - Lot: offene oder geschlossene Position mit Einstand. Lot-Methode je Depot

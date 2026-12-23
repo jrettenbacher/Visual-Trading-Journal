@@ -3,8 +3,10 @@ import {
   check,
   date,
   index,
+  numeric,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -69,5 +71,43 @@ export const strategyAssignment = pgTable(
   (t) => [
     primaryKey({ columns: [t.accountId, t.underlyingKey] }),
     index("strategy_assignment_strategy_idx").on(t.strategyId),
+  ],
+);
+
+/**
+ * Grid-Pläne (`gridPlan()` in `@vtj/core`) je Strategie, Depot und Basiswert.
+ * Ein Plan gilt ab `started_on` bis zum Beginn des nächsten; frühere bleiben
+ * als Historie, damit Trades gegen den damals gültigen Plan geprüft werden.
+ * Hängt bewusst nicht an der Zuordnung, damit deren Aufheben nichts löscht.
+ */
+export const strategyGrid = pgTable(
+  "strategy_grid",
+  {
+    strategyId: uuid("strategy_id")
+      .notNull()
+      .references(() => strategy.id, { onDelete: "cascade" }),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => brokerAccount.id, { onDelete: "cascade" }),
+    underlyingKey: text("underlying_key").notNull(),
+    startedOn: date("started_on").notNull(),
+    /** Kurs von Level 0. */
+    initial: numeric("initial").notNull(),
+    /** Abstand zum vorherigen Level als Anteil, 0.05 = 5 %. */
+    step: numeric("step").notNull(),
+    /** Anzahl Level unterhalb des Startpreises. */
+    levels: smallint("levels").notNull(),
+    contractsPerLevel: smallint("contracts_per_level").notNull(),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.strategyId, t.accountId, t.underlyingKey, t.startedOn] }),
+    index("strategy_grid_account_idx").on(t.accountId),
+    check(
+      "strategy_grid_range",
+      sql`${t.initial} > 0 and ${t.step} > 0 and ${t.step} < 1 and ${t.levels} between 1 and 50 and ${t.contractsPerLevel} between 1 and 100`,
+    ),
+    check("strategy_grid_note_len", sql`char_length(${t.note}) <= 500`),
   ],
 );

@@ -1,5 +1,6 @@
-import { type Campaign, Decimal, isOption } from "@vtj/core";
+import { type Campaign, Decimal, isOption, periodKey } from "@vtj/core";
 import type { OptionStat } from "@/components/ui";
+import type { GridPlan } from "./grid-check";
 import { UNASSIGNED } from "./journal";
 import { convertSafe, type Portfolio } from "./portfolio";
 import { mergeOptionStats } from "./view-helpers";
@@ -30,10 +31,16 @@ export interface StrategyBook {
   strategies: Strategy[];
   /** Schlüssel `assignmentKey()`. */
   assignments: Map<string, StrategyAssignment>;
+  /** Grid-Pläne nach Beginn aufsteigend, Schlüssel `gridKey()`. */
+  grids: Map<string, GridPlan[]>;
 }
 
 export function assignmentKey(ibkrAccountId: string, underlyingKey: string): string {
   return `${ibkrAccountId}|${underlyingKey}`;
+}
+
+export function gridKey(strategyId: string, ibkrAccountId: string, underlyingKey: string): string {
+  return `${strategyId}|${assignmentKey(ibkrAccountId, underlyingKey)}`;
 }
 
 type CampaignRef = Pick<Campaign, "accountId" | "underlyingKey" | "firstDate">;
@@ -139,5 +146,96 @@ export function summarizeStrategy(
     yearPremium,
     cashflowYield: stockCost.gt(0) ? yearPremium.div(stockCost) : null,
     optionStats: mergeOptionStats(campaigns.map((c) => c.optionStats)),
+  };
+}
+
+export interface MonthResult {
+  /** JJJJ-MM. */
+  month: string;
+  /** Netto-Prämien aller Optionen nach Handelstag, inklusive gekaufter Absicherungen. */
+  premium: Decimal;
+  /** Realisierte Ergebnisse nach Schließungstag. */
+  shortOptions: Decimal;
+  longOptions: Decimal;
+  stocks: Decimal;
+  /** Beendete Optionstrades (Schließungen) und davon mit Gewinn. */
+  trades: number;
+  wins: number;
+  gains: Decimal;
+  losses: Decimal;
+}
+
+export const winRate = (m: Pick<MonthResult, "trades" | "wins">) =>
+  m.trades > 0 ? new Decimal(m.wins).div(m.trades) : null;
+/** Gewinne / Verluste; null ohne Verluste. */
+export const profitFactor = (m: Pick<MonthResult, "gains" | "losses">) =>
+  m.losses.gt(0) ? m.gains.div(m.losses) : null;
+
+/** Monatsübersicht einer Strategie in Anzeigewährung, neuester Monat zuerst. */
+export function monthlyResults(
+  p: Pick<Portfolio, "input" | "analysis" | "fx" | "currency">,
+  campaigns: readonly Campaign[],
+): { months: MonthResult[]; total: MonthResult; incomplete: boolean } {
+  let incomplete = false;
+  const conv = (v: Decimal, from: string, date: string) => {
+    const r = convertSafe(p, v, from, date);
+    if (r == null) incomplete = true;
+    return r ?? ZERO;
+  };
+  const empty = (month: string): MonthResult => ({
+    month,
+    premium: ZERO,
+    shortOptions: ZERO,
+    longOptions: ZERO,
+    stocks: ZERO,
+    trades: 0,
+    wins: 0,
+    gains: ZERO,
+    losses: ZERO,
+  });
+  const months = new Map<string, MonthResult>();
+  const total = empty("");
+  const rows = (date: string) => {
+    const key = periodKey(date, "month");
+    const row = months.get(key) ?? empty(key);
+    months.set(key, row);
+    return [row, total];
+  };
+  const keys = new Set(campaigns.flatMap((c) => c.executionKeys.map((k) => `${c.accountId}|${k}`)));
+  for (const e of p.input.executions) {
+    if (!isOption(e.instrument) || !keys.has(`${e.accountId}|${e.key}`)) continue;
+    const v = conv(e.netCash, e.instrument.currency, e.tradeDate);
+    for (const r of rows(e.tradeDate)) r.premium = r.premium.plus(v);
+  }
+  // Eine Schließung kann mehrere Lots abbauen; für die Trefferquote zählt sie einmal.
+  const trades = new Map<string, { date: string; realized: Decimal }>();
+  for (const c of p.analysis.fifo.closings) {
+    const key = `${c.accountId}|${c.closeKey}`;
+    if (!keys.has(key)) continue;
+    const v = conv(c.realized, c.instrument.currency, c.closeDate);
+    const part = !isOption(c.instrument)
+      ? "stocks"
+      : c.side === "short"
+        ? "shortOptions"
+        : "longOptions";
+    for (const r of rows(c.closeDate)) r[part] = r[part].plus(v);
+    if (part === "stocks") continue;
+    const t = trades.get(key) ?? { date: c.closeDate, realized: ZERO };
+    t.realized = t.realized.plus(v);
+    trades.set(key, t);
+  }
+  for (const { date, realized } of trades.values()) {
+    for (const r of rows(date)) {
+      r.trades += 1;
+      if (realized.gt(0)) {
+        r.wins += 1;
+        r.gains = r.gains.plus(realized);
+      } else r.losses = r.losses.minus(realized);
+    }
+  }
+  return {
+    months: [...months.values()].sort((a, b) => b.month.localeCompare(a.month)),
+    total,
+    incomplete,
   };
 }

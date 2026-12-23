@@ -14,6 +14,7 @@ import {
   td,
   th,
 } from "@/components/ui";
+import { type FundQuote, loadFundQuotes } from "@/lib/index-level";
 import { getPortfolio, type Portfolio } from "@/lib/portfolio";
 import { requireUser } from "@/lib/session";
 import {
@@ -26,6 +27,8 @@ import { loadStrategies, loadStrategy } from "@/lib/strategies-db";
 import { legTotals, positionHref, today } from "@/lib/view-helpers";
 import { DeleteStrategyForm, StrategyForm } from "../forms";
 import { PROFIT_HINT, SINCE_HINT, YIELD_HINT } from "../hints";
+import { GridSection } from "./grid-section";
+import { HedgeTable, MonthTable } from "./tables";
 
 export const dynamic = "force-dynamic";
 
@@ -33,10 +36,11 @@ export const dynamic = "force-dynamic";
 export default async function StrategyPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await requireUser();
   const { id } = await params;
-  const [strategy, book, p] = await Promise.all([
+  const [strategy, book, p, quotes] = await Promise.all([
     loadStrategy(session.user.id, id),
     loadStrategies(session.user.id),
     getPortfolio(session.user.id),
+    loadFundQuotes(),
   ]);
   if (!strategy) notFound();
   return (
@@ -58,7 +62,7 @@ export default async function StrategyPage({ params }: { params: Promise<{ id: s
         </Link>
       </div>
       {strategy.summary ? <p className="mb-4 text-sm text-muted">{strategy.summary}</p> : null}
-      {p ? <Results p={p} book={book} strategyId={strategy.id} /> : null}
+      {p ? <Results p={p} book={book} strategyId={strategy.id} quotes={quotes} /> : null}
       <Panel className="mt-6">
         <h2 className="mb-3 font-display text-sm font-semibold">Dokumentation</h2>
         <div data-testid="strategy-documentation">
@@ -88,10 +92,12 @@ function Results({
   p,
   book,
   strategyId,
+  quotes,
 }: {
   p: Portfolio;
   book: StrategyBook;
   strategyId: string;
+  quotes: ReadonlyMap<string, FundQuote>;
 }) {
   const t = today();
   const ccy = p.currency;
@@ -295,6 +301,19 @@ function Results({
           </tbody>
         </table>
       </div>
+      <GridSection
+        p={p}
+        book={book}
+        strategyId={strategyId}
+        quotes={quotes}
+        positions={assigned.map(({ a, own }) => ({
+          ...a,
+          accountName: accountName.get(a.ibkrAccountId) ?? a.ibkrAccountId,
+          campaigns: own,
+        }))}
+      />
+      <HedgeTable p={p} campaigns={campaigns} accountName={accountName} />
+      <MonthTable p={p} campaigns={campaigns} />
     </>
   );
 }

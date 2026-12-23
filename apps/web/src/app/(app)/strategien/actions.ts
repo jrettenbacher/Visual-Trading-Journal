@@ -5,6 +5,7 @@ import { and, eq, ne, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
+import { parseGridInput } from "@/lib/grid-input";
 import { cleanText, LIMITS } from "@/lib/journal";
 import { requireUser } from "@/lib/session";
 import { loadStrategy } from "@/lib/strategies-db";
@@ -133,4 +134,59 @@ export async function assignStrategy(input: {
   }
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/**
+ * Speichert einen Grid-Plan (gleicher Beginn = ändern, neuer Beginn = weiterer
+ * Plan) oder entfernt ihn mit `intent=remove`.
+ */
+export async function saveGrid(
+  _prev: StrategyFormState,
+  form: FormData,
+): Promise<StrategyFormState> {
+  const session = await requireUser();
+  const userId = session.user.id;
+  const strategy = await loadStrategy(userId, String(form.get("strategyId") ?? ""));
+  if (!strategy) return { error: "Strategie nicht gefunden." };
+  const underlyingKey = cleanText(String(form.get("underlyingKey") ?? ""), LIMITS.key);
+  const [account] = await db
+    .select({ id: schema.brokerAccount.id })
+    .from(schema.brokerAccount)
+    .where(
+      and(
+        eq(schema.brokerAccount.userId, userId),
+        eq(schema.brokerAccount.ibkrAccountId, String(form.get("ibkrAccountId") ?? "")),
+      ),
+    );
+  if (!account || !underlyingKey) return { error: "Depot nicht gefunden." };
+  const table = schema.strategyGrid;
+  const key = { strategyId: strategy.id, accountId: account.id, underlyingKey };
+  if (form.get("intent") === "remove") {
+    const startedOn = parseSince(form.get("startedOn"));
+    if (!startedOn) return { error: "Plan nicht gefunden." };
+    await db
+      .delete(table)
+      .where(
+        and(
+          eq(table.strategyId, key.strategyId),
+          eq(table.accountId, key.accountId),
+          eq(table.underlyingKey, underlyingKey),
+          eq(table.startedOn, startedOn),
+        ),
+      );
+    revalidatePath("/strategien", "layout");
+    return { ok: "Plan entfernt." };
+  }
+  const values = parseGridInput(form);
+  if (typeof values === "string") return { error: values };
+  const { startedOn, ...set } = values;
+  await db
+    .insert(table)
+    .values({ ...key, startedOn, ...set })
+    .onConflictDoUpdate({
+      target: [table.strategyId, table.accountId, table.underlyingKey, table.startedOn],
+      set,
+    });
+  revalidatePath("/strategien", "layout");
+  return { ok: "Plan gespeichert." };
 }

@@ -64,6 +64,13 @@
       "when": 1798028692965,
       "tag": "0008_strategies",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798029651426,
+      "tag": "0009_strategy_grid",
+      "breakpoints": true
     }
   ]
 }

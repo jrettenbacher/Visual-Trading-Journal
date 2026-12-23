@@ -1,12 +1,16 @@
 import { type Campaign, Decimal, FxTable } from "@vtj/core";
 import { describe, expect, it } from "vitest";
+import { parseDecimal, parseGridInput } from "./grid-input";
 import {
   assignmentKey,
   campaignsOfStrategy,
   matchesStrategy,
+  monthlyResults,
+  profitFactor,
   type StrategyBook,
   strategyIdOf,
   summarizeStrategy,
+  winRate,
 } from "./strategies";
 import { parseSince, parseStrategyInput } from "./strategy-input";
 
@@ -45,6 +49,7 @@ const book = (since: string | null = null): StrategyBook => ({
       { strategyId: "s1", ibkrAccountId: "U1", underlyingKey: "iwm", symbol: "IWM", since },
     ],
   ]),
+  grids: new Map(),
 });
 
 describe("Zuordnung von Strategien", () => {
@@ -171,5 +176,110 @@ describe("Eingaben", () => {
     for (const v of ["2025-02-30", "2025-13-01", "", null, "gestern"]) {
       expect(parseSince(v)).toBeNull();
     }
+  });
+
+  it("liest deutsche und englische Dezimalzahlen", () => {
+    const read = (v: string) => parseDecimal(v)?.toString() ?? null;
+    expect(["239", "239,5", "239.5", "1.239,50"].map(read)).toEqual([
+      "239",
+      "239.5",
+      "239.5",
+      "1239.5",
+    ]);
+    for (const v of ["", "abc", "-5", "1,2,3", "12.34,5", "1e5"]) expect(read(v)).toBeNull();
+  });
+
+  it("prüft den Grid-Plan und rechnet Prozent in einen Anteil um", () => {
+    const ok = {
+      startedOn: "2025-01-02",
+      initial: "239,50",
+      step: "5",
+      levels: "9",
+      contracts: "1",
+      note: " Neustart ",
+    };
+    expect(parseGridInput(form(ok))).toEqual({
+      startedOn: "2025-01-02",
+      initial: "239.5",
+      step: "0.05",
+      levels: 9,
+      contractsPerLevel: 1,
+      note: "Neustart",
+    });
+    for (const bad of [
+      { startedOn: "" },
+      { initial: "0" },
+      { step: "100" },
+      { levels: "51" },
+      { contracts: "1.5" },
+      { note: "x".repeat(501) },
+    ]) {
+      expect(typeof parseGridInput(form({ ...ok, ...bad }))).toBe("string");
+    }
+  });
+});
+
+describe("Monatsübersicht", () => {
+  it("trennt Short-, Long-Optionen und Aktien und zählt eine Schließung einmal", () => {
+    const opt = { assetCategory: "OPT", putCall: "P", currency: "USD" };
+    const close = (
+      closeKey: string,
+      closeDate: string,
+      realized: number,
+      side: string,
+      i = opt,
+    ) => ({
+      accountId: "U1",
+      closeKey,
+      closeDate,
+      realized: d(realized),
+      side,
+      instrument: i,
+    });
+    const r = monthlyResults(
+      {
+        currency: "USD",
+        fx: new FxTable([]),
+        input: {
+          executions: [
+            {
+              key: "a",
+              accountId: "U1",
+              tradeDate: "2025-01-02",
+              netCash: d(300),
+              instrument: opt,
+            },
+            {
+              key: "x",
+              accountId: "U1",
+              tradeDate: "2025-01-02",
+              netCash: d(999),
+              instrument: opt,
+            },
+          ],
+        },
+        analysis: {
+          fifo: {
+            closings: [
+              close("b", "2025-01-10", 100, "short"),
+              close("b", "2025-01-10", 200, "short"),
+              close("c", "2025-02-10", -100, "long"),
+              close("s", "2025-02-11", 50, "long", { ...opt, assetCategory: "STK" }),
+              close("x", "2025-02-11", 999, "short"),
+            ],
+          },
+        },
+      } as unknown as Parameters<typeof monthlyResults>[0],
+      [campaign("U1", "iwm", "2025-01-02", { executionKeys: ["a", "b", "c", "s"] })],
+    );
+    expect(r.months.map((m) => m.month)).toEqual(["2025-02", "2025-01"]);
+    const { total } = r;
+    expect(
+      [total.premium, total.shortOptions, total.longOptions, total.stocks].map(String),
+    ).toEqual(["300", "300", "-100", "50"]);
+    expect([total.trades, total.wins]).toEqual([2, 1]);
+    expect(winRate(total)?.toString()).toBe("0.5");
+    expect(profitFactor(total)?.toString()).toBe("3");
+    expect(profitFactor(r.months[1] as (typeof r.months)[number])).toBeNull();
   });
 });

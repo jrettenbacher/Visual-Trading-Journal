@@ -1,12 +1,14 @@
+import { Decimal } from "@vtj/core";
 import { schema } from "@vtj/db";
 import { and, asc, eq } from "drizzle-orm";
 import { cache as requestCache } from "react";
 import { db } from "./db";
-import { assignmentKey, type StrategyBook } from "./strategies";
+import type { GridPlan } from "./grid-check";
+import { assignmentKey, gridKey, type StrategyBook } from "./strategies";
 
 /** Strategien und Zuordnungen eines Nutzers, je Anfrage einmal geladen. */
 export const loadStrategies = requestCache(async (userId: string): Promise<StrategyBook> => {
-  const [strategies, assignments] = await Promise.all([
+  const [strategies, assignments, gridRows] = await Promise.all([
     db
       .select({
         id: schema.strategy.id,
@@ -31,12 +33,33 @@ export const loadStrategies = requestCache(async (userId: string): Promise<Strat
         eq(schema.brokerAccount.id, schema.strategyAssignment.accountId),
       )
       .where(eq(schema.brokerAccount.userId, userId)),
+    db
+      .select({ grid: schema.strategyGrid, ibkrAccountId: schema.brokerAccount.ibkrAccountId })
+      .from(schema.strategyGrid)
+      .innerJoin(schema.brokerAccount, eq(schema.brokerAccount.id, schema.strategyGrid.accountId))
+      .where(eq(schema.brokerAccount.userId, userId))
+      .orderBy(asc(schema.strategyGrid.startedOn)),
   ]);
+  const grids = new Map<string, GridPlan[]>();
+  for (const { grid: g, ibkrAccountId } of gridRows) {
+    const key = gridKey(g.strategyId, ibkrAccountId, g.underlyingKey);
+    const list = grids.get(key) ?? [];
+    list.push({
+      startedOn: g.startedOn,
+      initial: new Decimal(g.initial),
+      step: new Decimal(g.step),
+      levels: g.levels,
+      contractsPerLevel: g.contractsPerLevel,
+      note: g.note,
+    });
+    grids.set(key, list);
+  }
   return {
     strategies,
     assignments: new Map(
       assignments.map((a) => [assignmentKey(a.ibkrAccountId, a.underlyingKey), a]),
     ),
+    grids,
   };
 });
 

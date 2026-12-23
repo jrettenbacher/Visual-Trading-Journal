@@ -431,7 +431,29 @@ async function checkStrategies(page: Page) {
 
   await page.goto(url);
   await expect(assigned.locator("tbody tr")).toHaveCount(2);
+  // Grid-Plan: Eingabefehler, Level, Abweichungen und Monatsübersicht
+  const grid = page.getByTestId("grid-XYZ");
+  await grid.getByText("Plan anlegen").click();
+  await grid.getByLabel("Gilt ab").fill("2025-01-01");
+  await grid.getByLabel("Startpreis (Level 0)").fill("abc");
+  await grid.getByLabel("Level unter dem Start").fill("4");
+  await grid.getByRole("button", { name: "Plan speichern" }).click();
+  await expect(grid.getByTestId("form-error")).toContainText("Startpreis");
+  await grid.getByLabel("Startpreis (Level 0)").fill("100,00");
+  await grid.getByRole("button", { name: "Plan speichern" }).click();
+  await expect(grid.getByTestId("grid-table").locator("tbody tr")).toHaveCount(5);
+  await expect(grid.getByTestId("grid-table")).toContainText("90,25");
+  await expect(grid.getByTestId("grid-history")).toContainText("Level übersprungen");
+  await expect(page.getByTestId("strategy-months")).toContainText("Gesamt");
   await shot(page, "strategie-detail");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
+  await shot(page, "mobil-strategie-detail");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await grid.getByRole("button", { name: "entfernen" }).click();
+  await expect(grid.getByTestId("grid-table")).toHaveCount(0);
   // "gilt ab" in der Zukunft: Kampagnen davor zählen nicht mehr
   const since = page.getByLabel("XYZ gilt ab");
   await since.fill("2099-01-01");
