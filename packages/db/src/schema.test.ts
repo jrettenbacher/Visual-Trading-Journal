@@ -172,4 +172,55 @@ describe.skipIf(!url)("Schema Depots", () => {
       }),
     ).rejects.toThrow();
   });
+
+  it("ordnet Strategien je Depot und Basiswert höchstens einmal zu", async () => {
+    await inRollback(async (db) => {
+      const userId = await createUser(db);
+      const [account] = await db
+        .insert(schema.brokerAccount)
+        .values({
+          userId,
+          ibkrAccountId: `U${userId.slice(0, 7)}`,
+          name: "Depot",
+          kind: "single",
+          baseCurrency: "EUR",
+        })
+        .returning();
+      const [a, b] = await db
+        .insert(schema.strategy)
+        .values([
+          { userId, name: "Grid" },
+          { userId, name: "Spreads" },
+        ])
+        .returning();
+      if (!account || !a || !b) throw new Error("nicht angelegt");
+      const table = schema.strategyAssignment;
+      const key = { accountId: account.id, underlyingKey: "4815747", symbol: "NVDA" };
+      await db.insert(table).values({ ...key, strategyId: a.id, since: "2025-01-02" });
+      await db
+        .insert(table)
+        .values({ ...key, strategyId: b.id })
+        .onConflictDoUpdate({
+          target: [table.accountId, table.underlyingKey],
+          set: { strategyId: b.id, since: null },
+        });
+      const own = () => db.select().from(table).where(eq(table.accountId, account.id));
+      expect(await own()).toMatchObject([{ strategyId: b.id, since: null }]);
+      // Löschen der Strategie nimmt die Zuordnung mit, das Depot bleibt.
+      await db.delete(schema.strategy).where(eq(schema.strategy.id, b.id));
+      expect(await own()).toHaveLength(0);
+    });
+  });
+
+  it("lehnt doppelte Strategienamen eines Nutzers ab, auch bei anderer Schreibweise", async () => {
+    await expect(
+      inRollback(async (db) => {
+        const userId = await createUser(db);
+        await db.insert(schema.strategy).values([
+          { userId, name: "Grid" },
+          { userId, name: "GRID" },
+        ]);
+      }),
+    ).rejects.toThrow();
+  });
 });

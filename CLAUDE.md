@@ -18,7 +18,9 @@ Projektplan: https://claude.ai/artifact/4Cy7Ku16rYD7qpYZ2V9WKq
   teilen sich die Zeilenauswahl in `lib/journal-views.ts` und die Sortierung (`?sort=`) in
   `lib/sorting.ts`. Detailseite je Basiswert `/positionen/<underlyingKey>` mit laufenden Summen
   (`campaignSteps()`); "Hier neue Position beginnen" speichert `campaign_start` (tradeID), der
-  Rechenkern liest es als `CoreInput.campaignStarts`
+  Rechenkern liest es als `CoreInput.campaignStarts`. Strategien (`/strategien`, Tabellen
+  `strategy` und `strategy_assignment` in `schema/strategy.ts`, Auswertung in `lib/strategies.ts`):
+  Dokumentation als Markdown in der Datenbank, Zuordnung je Depot und Basiswert
 - `apps/worker`: pg-boss-Worker; Befehle `migrate`, `run-once` (Container Apps Job), `serve`,
   `recompute`, `backup`, `restore-test`, `restore <sicherung|latest> --yes`,
   `import-file <email> <datei.xml …>` (lokale Daten/E2E); rechnet nach jedem vollständigen Import Lots, Schließungen, Kampagnen und den
@@ -95,6 +97,11 @@ Workspace-Pakete werden nicht gebaut, sondern als TypeScript-Quellen importiert
 ## Fachbegriffe
 
 - Stimmung: 1–10 je Trade bzw. Bar-Buchung, jede Stufe mit eigenem Smiley, Standard "k.A.".
+- Strategie: Handelsregelwerk des Nutzers, in jedem Depot anwendbar; je Depot und Basiswert
+  höchstens eine. `since` begrenzt auf Kampagnen, die ab diesem Tag begannen. Regelwerke sind
+  Nutzerdaten und gehören nicht ins Repo.
+- Cashflowrendite einer Strategie = Netto-Prämien des laufenden Jahres (inkl. gekaufter
+  Absicherungen) / Einstand der offenen Aktien.
 - Risikoklasse und Branche: je Basiswert (conid), depotübergreifend; Freitext mit Vorschlägen.
 - Kampagne: alle Trades eines Basiswerts von der Eröffnung bis Aktien und Optionen auf null stehen.
 - Lot: offene oder geschlossene Position mit Einstand. Lot-Methode je Depot

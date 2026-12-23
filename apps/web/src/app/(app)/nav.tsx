@@ -8,6 +8,7 @@ const ITEMS = [
   { href: "/positionen", label: "Positionen" },
   { href: "/trades", label: "Trades" },
   { href: "/bar", label: "Bar" },
+  { href: "/strategien", label: "Strategien" },
 ] as const;
 
 const SETTINGS = [{ href: "/verbindungen", label: "Verbindungen" }] as const;

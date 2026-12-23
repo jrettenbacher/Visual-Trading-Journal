@@ -10,6 +10,7 @@ import {
   filterTradeItems,
   type PositionFilters,
   positionNoteOf,
+  strategyNameOf,
   type TradeFilters,
 } from "./journal-views";
 import type { Portfolio } from "./portfolio";
@@ -246,6 +247,7 @@ export function buildExport(
     "Währung",
     "Risikoklasse",
     "Branche",
+    "Strategie",
   ];
   const rows = sortBy(
     filterCampaigns(p, journal, "open", params),
@@ -279,6 +281,7 @@ export function buildExport(
       c.currency,
       note.riskClass,
       note.sector,
+      strategyNameOf(journal, c),
     ];
   });
   return toCsv(header, rows);

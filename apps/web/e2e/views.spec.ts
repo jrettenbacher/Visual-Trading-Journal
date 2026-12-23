@@ -305,6 +305,8 @@ test("Depot, Positionen, Trades und Bar mit importierten Daten", async ({ page }
   await expect(page.getByTestId("order-table")).toContainText("Realisiert (LOFO)");
   await expect(page.getByTestId("order-table")).toContainText("1.998,00");
 
+  await checkStrategies(page);
+
   // Handelsbestätigungen des laufenden Tages erscheinen als vorläufige Trades
   execFileSync(
     "pnpm",
@@ -376,6 +378,81 @@ test("Depot, Positionen, Trades und Bar mit importierten Daten", async ({ page }
   await checkMobile(page);
 });
 
+/** Strategien: anlegen, dokumentieren, Basiswerten zuordnen, filtern und löschen. */
+async function checkStrategies(page: Page) {
+  await page.getByLabel("Depot", { exact: true }).selectOption({ label: "Alle Depots" });
+  await expect(page.getByLabel("Depot", { exact: true })).toHaveValue("all");
+  await page
+    .getByRole("navigation", { name: "Hauptnavigation" })
+    .getByRole("link", { name: "Strategien" })
+    .click();
+  await page.getByLabel("Name").fill("Beispiel-Grid");
+  await page.getByLabel("Kurzbeschreibung (optional)").fill("Short Puts auf festen Stufen");
+  await page.getByLabel("Link zum Dokument (optional)").fill("http://example.com");
+  await page.getByLabel("Markdown-Datei").setInputFiles({
+    name: "grid.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from(
+      "## Regeln\n\n1. Put verkaufen\n2. Absichern\n\n| Stufe | Kurs |\n| --- | --- |\n| 1 | 95 |\n\n<script>alert(1)</script>\n",
+    ),
+  });
+  await expect(page.getByLabel("Dokumentation (Markdown)")).toHaveValue(/Put verkaufen/);
+  await page.getByRole("button", { name: "Strategie anlegen" }).click();
+  await expect(page.getByTestId("form-error")).toBeVisible();
+  await expect(page.getByLabel("Name")).toHaveValue("Beispiel-Grid");
+  await page.getByLabel("Link zum Dokument (optional)").fill("https://example.com/grid");
+  await page.getByRole("button", { name: "Strategie anlegen" }).click();
+  await expect(page).toHaveURL(/\/strategien\/[0-9a-f-]{36}$/);
+  const url = page.url();
+  const doc = page.getByTestId("strategy-documentation");
+  await expect(doc.getByRole("heading", { name: "Regeln" })).toBeVisible();
+  await expect(doc.locator("table")).toContainText("95");
+  await expect(doc.locator("script")).toHaveCount(0);
+
+  // Zuordnen auf der Strategieseite (abgeschlossener Basiswert) und bei den Positionen
+  const assign = page.getByLabel("Basiswert zuordnen");
+  const xyz = await assign.locator("option", { hasText: "XYZ" }).first().getAttribute("value");
+  await assign.selectOption(xyz);
+  await page.getByRole("button", { name: "Zuordnen" }).click();
+  const assigned = page.getByTestId("strategy-positions");
+  await expect(assigned.getByRole("link", { name: "XYZ" })).toBeVisible();
+
+  await page.goto("/positionen");
+  const open = page.getByTestId("open-positions");
+  const rut = open.locator("tr", { hasText: "RUT" }).first();
+  await rut.getByTestId("strategy-picker").selectOption({ label: "Beispiel-Grid" });
+  await expect(rut.getByTestId("strategy-picker")).toBeEnabled();
+  await page.getByLabel("Filter Strategie").selectOption({ label: "Beispiel-Grid" });
+  await expect(page).toHaveURL(/strategie=[0-9a-f-]{36}/);
+  await expect(open.locator("tbody tr")).toHaveCount(1);
+  await expect(open).toContainText("RUT");
+  const csv = await page.request.get(`/api/export/positionen${new URL(page.url()).search}`);
+  expect(await csv.text()).toMatch(/RUT;.*;Beispiel-Grid/);
+
+  await page.goto(url);
+  await expect(assigned.locator("tbody tr")).toHaveCount(2);
+  await shot(page, "strategie-detail");
+  // "gilt ab" in der Zukunft: Kampagnen davor zählen nicht mehr
+  const since = page.getByLabel("XYZ gilt ab");
+  await since.fill("2099-01-01");
+  await since.blur();
+  await expect(assigned.locator("tr", { hasText: "XYZ" })).toContainText("0 / 0");
+  await page.reload();
+  await expect(page.getByLabel("XYZ gilt ab")).toHaveValue("2099-01-01");
+  await page.goto("/strategien");
+  await expect(page.getByTestId("strategies")).toContainText("Beispiel-Grid");
+  await shot(page, "strategien");
+
+  await page.goto(url);
+  await page.getByText("Strategie löschen", { exact: true }).click();
+  await page.getByLabel("Ja, diese Strategie löschen").check();
+  await page.getByRole("button", { name: "Löschen" }).click();
+  await expect(page).toHaveURL(/\/strategien$/);
+  await expect(page.getByTestId("strategies")).toHaveCount(0);
+  await page.getByLabel("Depot", { exact: true }).selectOption({ label: "Trading-Lots" });
+  await page.goto("/trades");
+}
+
 /** Mobilansicht mit den importierten Daten: Navigation unten, nichts breiter als der Bildschirm. */
 async function checkMobile(page: Page) {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -387,6 +464,7 @@ async function checkMobile(page: Page) {
     ["Positionen", /\/positionen$/, "mobil-positionen"],
     ["Trades", /\/trades$/, "mobil-trades"],
     ["Bar", /\/bar$/, "mobil-bar"],
+    ["Strategien", /\/strategien$/, "mobil-strategien"],
     ["IBKR", /\/verbindungen$/, "mobil-verbindungen"],
     ["Depot", /\/$/, "mobil-depot"],
   ] as const) {

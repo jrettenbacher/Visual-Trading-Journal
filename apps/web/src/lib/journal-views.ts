@@ -13,6 +13,7 @@ import {
 } from "./journal";
 import { EMPTY_POSITION, EMPTY_TRADE, type Journal, noteKey } from "./journal-db";
 import type { Portfolio } from "./portfolio";
+import { matchesStrategy, strategyIdOf } from "./strategies";
 import { instrumentLabel, matches } from "./view-helpers";
 
 /**
@@ -55,6 +56,8 @@ export interface PositionFilters {
   q: string;
   risiko: string;
   branche: string;
+  /** ID der Strategie, "-" = nicht zugeordnet. */
+  strategie?: string;
 }
 
 export const COMMENT_FILTERS = [
@@ -124,6 +127,7 @@ export function filterCampaigns(
     return (
       matchesChoice(f.risiko, note.riskClass) &&
       matchesChoice(f.branche, note.sector) &&
+      matchesStrategy(f.strategie, journal.strategies, c) &&
       matches(f.q, c.symbol, note.riskClass, note.sector)
     );
   });
@@ -150,4 +154,22 @@ export function choiceFilterOptions(all: string, values: string[]) {
     { value: UNASSIGNED, label: UNASSIGNED_LABEL },
     ...values.map((v) => ({ value: v, label: v })),
   ];
+}
+
+/** Auswahl für den Filter "Strategie". */
+export function strategyFilterOptions(journal: Journal) {
+  return [
+    { value: "", label: "alle Strategien" },
+    { value: UNASSIGNED, label: UNASSIGNED_LABEL },
+    ...journal.strategies.strategies.map((s) => ({ value: s.id, label: s.name })),
+  ];
+}
+
+/** Name der Strategie einer Kampagne; null ohne Zuordnung. */
+export function strategyNameOf(
+  journal: Journal,
+  c: Pick<Campaign, "accountId" | "underlyingKey" | "firstDate">,
+): string | null {
+  const id = strategyIdOf(journal.strategies, c);
+  return journal.strategies.strategies.find((s) => s.id === id)?.name ?? null;
 }

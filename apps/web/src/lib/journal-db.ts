@@ -3,6 +3,8 @@ import { eq } from "drizzle-orm";
 import { cache as requestCache } from "react";
 import { db } from "./db";
 import type { NoteKind } from "./journal";
+import type { StrategyBook } from "./strategies";
+import { loadStrategies } from "./strategies-db";
 
 export interface PositionNote {
   riskClass: string | null;
@@ -19,6 +21,8 @@ export interface Journal {
   positions: Map<string, PositionNote>;
   /** Je Trade (`order`) bzw. Bar-Buchung (`cash`), Schlüssel `kind:refKey`. */
   trades: Map<string, TradeNote>;
+  /** Strategien und ihre Zuordnung je Depot und Basiswert. */
+  strategies: StrategyBook;
 }
 
 export function noteKey(kind: NoteKind, refKey: string): string {
@@ -30,7 +34,7 @@ export function noteKey(kind: NoteKind, refKey: string): string {
  * sich Eingaben jederzeit ändern; je Anfrage einmal geladen.
  */
 export const loadJournal = requestCache(async (userId: string): Promise<Journal> => {
-  const [positions, trades] = await Promise.all([
+  const [positions, trades, strategies] = await Promise.all([
     db
       .select({
         underlyingKey: schema.positionNote.underlyingKey,
@@ -48,8 +52,10 @@ export const loadJournal = requestCache(async (userId: string): Promise<Journal>
       })
       .from(schema.tradeNote)
       .where(eq(schema.tradeNote.userId, userId)),
+    loadStrategies(userId),
   ]);
   return {
+    strategies,
     positions: new Map(
       positions.map((r) => [r.underlyingKey, { riskClass: r.riskClass, sector: r.sector }]),
     ),

@@ -4,7 +4,7 @@ import { isDividend, type TradeItem } from "./dividends";
 import { orderRefKey } from "./journal";
 import { EMPTY_TRADE, type Journal, noteKey } from "./journal-db";
 import type { filterCash } from "./journal-views";
-import { positionNoteOf } from "./journal-views";
+import { positionNoteOf, strategyNameOf } from "./journal-views";
 import { convertSafe, type Portfolio } from "./portfolio";
 import { instrumentLabel, markOf, ZERO } from "./view-helpers";
 
@@ -91,6 +91,7 @@ export function openPositionColumns(p: Portfolio, journal: Journal): SortColumns
     investiert: (c) => at(c, c.investedLong.plus(c.investedShort)),
     risiko: (c) => positionNoteOf(journal, c).riskClass,
     branche: (c) => positionNoteOf(journal, c).sector,
+    strategie: (c) => strategyNameOf(journal, c),
   };
 }
 
