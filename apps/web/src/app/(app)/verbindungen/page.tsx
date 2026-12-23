@@ -1,6 +1,6 @@
 import { schema } from "@vtj/db";
 import { addDays, planBlocks, todayInBerlin } from "@vtj/flex";
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { asc, count as countRows, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import {
@@ -72,6 +72,18 @@ export default async function ConnectionsPage() {
         .orderBy(desc(schema.importRun.startedAt))
         .limit(200)
     : [];
+  // Vorläufige Trades aus Handelsbestätigungen, die die Tagesabrechnung noch nicht abdeckt.
+  const accountIds = accounts.map((a) => a.id);
+  const pendingConfirms = new Map(
+    (accountIds.length
+      ? await db
+          .select({ accountId: schema.tradeConfirm.accountId, n: countRows() })
+          .from(schema.tradeConfirm)
+          .where(inArray(schema.tradeConfirm.accountId, accountIds))
+          .groupBy(schema.tradeConfirm.accountId)
+      : []
+    ).map((r) => [r.accountId, Number(r.n)]),
+  );
   const yesterday = addDays(todayInBerlin(), -1);
   const now = Date.now();
 
@@ -163,6 +175,20 @@ export default async function ConnectionsPage() {
                     ? `${blocksDone} von ${blocks.length} Jahresblöcken geladen`
                     : "wird beim ersten Import ermittelt"}
               </dd>
+              {c.queryIds.tradeConfirm ? (
+                <>
+                  <dt className="text-muted">Handelsbestätigungen</dt>
+                  <dd data-testid="last-confirm">
+                    {c.lastConfirmAt ? dateTime.format(c.lastConfirmAt) : "noch nicht abgerufen"}
+                    {c.lastConfirmAt ? (
+                      <span className="ml-1 text-muted">
+                        ({fmtCount(own.reduce((n, a) => n + (pendingConfirms.get(a.id) ?? 0), 0))}{" "}
+                        vorläufig)
+                      </span>
+                    ) : null}
+                  </dd>
+                </>
+              ) : null}
               <dt className="text-muted">Token gültig bis</dt>
               <dd>{c.tokenExpiresAt ? date.format(c.tokenExpiresAt) : "–"}</dd>
             </dl>
