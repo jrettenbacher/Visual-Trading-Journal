@@ -14,6 +14,7 @@ import {
   SelectionProvider,
 } from "@/components/selection";
 import { HintTh, SortTh } from "@/components/sort-header";
+import { StrategyPicker } from "@/components/strategy-inputs";
 import {
   Amount,
   EmptyState,
@@ -48,6 +49,7 @@ import {
   filterCampaigns,
   journalChoices,
   positionNoteOf,
+  strategyFilterOptions,
 } from "@/lib/journal-views";
 import { convertSafe, getPortfolio } from "@/lib/portfolio";
 import { requireUser } from "@/lib/session";
@@ -59,6 +61,7 @@ import {
   orderColumns,
   parseSort,
 } from "@/lib/sorting";
+import { assignmentKey, strategyIdOf } from "@/lib/strategies";
 import {
   legTotals,
   lotMethodLabel,
@@ -83,7 +86,12 @@ export default async function OpenPositionsPage({
 }) {
   const session = await requireUser();
   const sp = await searchParams;
-  const filters = { q: str(sp.q), risiko: str(sp.risiko), branche: str(sp.branche) };
+  const filters = {
+    q: str(sp.q),
+    risiko: str(sp.risiko),
+    branche: str(sp.branche),
+    strategie: str(sp.strategie),
+  };
   const q = filters.q;
   const days = RECENT_DAYS.includes(Number(str(sp.tage))) ? Number(str(sp.tage)) : 7;
   const [p, journal, quotes] = await Promise.all([
@@ -112,6 +120,7 @@ export default async function OpenPositionsPage({
   const sort = parseSort(str(sp.sort), columns, OPEN_POSITION_DEFAULT);
   const campaigns = applySort(filterCampaigns(p, journal, "open", filters), sort, columns);
   const choices = journalChoices(journal);
+  const strategies = journal.strategies.strategies.map(({ id, name }) => ({ id, name }));
   const pageParams = { ...filters, tage: str(sp.tage), sort: str(sp.sort), tsort: str(sp.tsort) };
 
   // Abgleich mit IBKR: Positionen, die der Rechenkern anders sieht als der
@@ -207,6 +216,7 @@ export default async function OpenPositionsPage({
     sum.short = sum.short.plus(conv(c.investedShort, c.currency));
     const ccyC = c.currency;
     const note = positionNoteOf(journal, c);
+    const strategyId = strategyIdOf(journal.strategies, c);
     const rowDiffs = diffsByCampaign.get(`${c.accountId}|${c.underlyingKey}`) ?? [];
     return (
       <tr key={c.id} className={rowClass}>
@@ -319,6 +329,34 @@ export default async function OpenPositionsPage({
             maxLength={LIMITS.sector}
           />
         </td>
+        <td className={`${td} text-center`}>
+          {strategies.length ? (
+            <StrategyPicker
+              target={{
+                ibkrAccountId: c.accountId,
+                underlyingKey: c.underlyingKey,
+                symbol: c.symbol,
+              }}
+              strategies={strategies}
+              initial={strategyId}
+              // Zuordnung beginnt erst später: Auswahl hier nimmt diese Kampagne dazu.
+              since={
+                strategyId == null &&
+                journal.strategies.assignments.has(assignmentKey(c.accountId, c.underlyingKey))
+                  ? c.firstDate
+                  : undefined
+              }
+            />
+          ) : (
+            <Link
+              href="/strategien"
+              className="text-muted hover:text-ink"
+              title="Zuerst unter „Strategien“ eine Strategie anlegen"
+            >
+              k.A.
+            </Link>
+          )}
+        </td>
         <td className={td}>
           <OptionStatsBadges stats={toOptionStats(h.optionStats)} />
         </td>
@@ -369,6 +407,16 @@ export default async function OpenPositionsPage({
                 value: filters.branche,
                 options: choiceFilterOptions("alle Branchen", choices.sectors),
               },
+              ...(strategies.length
+                ? [
+                    {
+                      name: "strategie",
+                      label: "Strategie",
+                      value: filters.strategie,
+                      options: strategyFilterOptions(journal),
+                    },
+                  ]
+                : []),
             ]}
           />
           <ExportLink view="positionen" params={{ ...filters, sort: str(sp.sort) }} />
@@ -549,6 +597,13 @@ export default async function OpenPositionsPage({
                   hint="Sektor bzw. Branche des Basiswerts, gilt für alle Depots"
                   {...sh}
                 />
+                <SortTh
+                  label="Strategie"
+                  column="strategie"
+                  align="center"
+                  hint="Strategie des Basiswerts in diesem Depot; Auswertung und Dokumentation unter „Strategien“"
+                  {...sh}
+                />
                 <HintTh
                   label="Optionsstatistik"
                   hint="Beendete Optionen je Art (-P verkaufte Puts, -C verkaufte Calls, +P/+C gekaufte): Anteil verfallen (grün), zugeteilt bzw. ausgeübt (rot), geschlossen (grau)"
@@ -558,7 +613,7 @@ export default async function OpenPositionsPage({
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={16} className={`${td} py-4 text-center text-muted`}>
+                  <td colSpan={17} className={`${td} py-4 text-center text-muted`}>
                     Keine offenen Positionen.
                   </td>
                 </tr>
@@ -644,7 +699,7 @@ export default async function OpenPositionsPage({
                       <Amount value={sum.short} currency={ccy} converted />
                     </SelectedSum>
                   </td>
-                  <td colSpan={2} />
+                  <td colSpan={3} />
                   <td className={td}>
                     <SelectedSum column="" format={{ kind: "hidden" }}>
                       <OptionStatsBadges

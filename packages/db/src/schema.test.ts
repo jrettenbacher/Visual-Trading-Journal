@@ -172,4 +172,102 @@ describe.skipIf(!url)("Schema Depots", () => {
       }),
     ).rejects.toThrow();
   });
+
+  it("ordnet Strategien je Depot und Basiswert höchstens einmal zu", async () => {
+    await inRollback(async (db) => {
+      const userId = await createUser(db);
+      const [account] = await db
+        .insert(schema.brokerAccount)
+        .values({
+          userId,
+          ibkrAccountId: `U${userId.slice(0, 7)}`,
+          name: "Depot",
+          kind: "single",
+          baseCurrency: "EUR",
+        })
+        .returning();
+      const [a, b] = await db
+        .insert(schema.strategy)
+        .values([
+          { userId, name: "Grid" },
+          { userId, name: "Spreads" },
+        ])
+        .returning();
+      if (!account || !a || !b) throw new Error("nicht angelegt");
+      const table = schema.strategyAssignment;
+      const key = { accountId: account.id, underlyingKey: "4815747", symbol: "NVDA" };
+      await db.insert(table).values({ ...key, strategyId: a.id, since: "2025-01-02" });
+      await db
+        .insert(table)
+        .values({ ...key, strategyId: b.id })
+        .onConflictDoUpdate({
+          target: [table.accountId, table.underlyingKey],
+          set: { strategyId: b.id, since: null },
+        });
+      const own = () => db.select().from(table).where(eq(table.accountId, account.id));
+      expect(await own()).toMatchObject([{ strategyId: b.id, since: null }]);
+      // Löschen der Strategie nimmt die Zuordnung mit, das Depot bleibt.
+      await db.delete(schema.strategy).where(eq(schema.strategy.id, b.id));
+      expect(await own()).toHaveLength(0);
+    });
+  });
+
+  it("hält Grid-Pläne mit Historie und lehnt unmögliche Werte ab", async () => {
+    const setup = async (db: Parameters<Parameters<typeof inRollback>[0]>[0]) => {
+      const userId = await createUser(db);
+      const [account] = await db
+        .insert(schema.brokerAccount)
+        .values({
+          userId,
+          ibkrAccountId: `U${userId.slice(0, 7)}`,
+          name: "Depot",
+          kind: "single",
+          baseCurrency: "EUR",
+        })
+        .returning();
+      const [s] = await db.insert(schema.strategy).values({ userId, name: "Grid" }).returning();
+      if (!account || !s) throw new Error("nicht angelegt");
+      return {
+        strategyId: s.id,
+        accountId: account.id,
+        underlyingKey: "4815747",
+        initial: "239",
+        step: "0.05",
+        levels: 9,
+        contractsPerLevel: 1,
+      };
+    };
+    await inRollback(async (db) => {
+      const v = await setup(db);
+      const table = schema.strategyGrid;
+      await db.insert(table).values([
+        { ...v, startedOn: "2025-01-02" },
+        { ...v, startedOn: "2025-06-02", initial: "250.5", note: "Neustart" },
+      ]);
+      const own = () => db.select().from(table).where(eq(table.accountId, v.accountId));
+      expect(await own()).toHaveLength(2);
+      await db.delete(schema.strategy).where(eq(schema.strategy.id, v.strategyId));
+      expect(await own()).toHaveLength(0);
+    });
+    for (const bad of [{ step: "1" }, { initial: "0" }, { levels: 51 }]) {
+      await expect(
+        inRollback(async (db) => {
+          const v = await setup(db);
+          await db.insert(schema.strategyGrid).values({ ...v, ...bad, startedOn: "2025-01-02" });
+        }),
+      ).rejects.toThrow();
+    }
+  });
+
+  it("lehnt doppelte Strategienamen eines Nutzers ab, auch bei anderer Schreibweise", async () => {
+    await expect(
+      inRollback(async (db) => {
+        const userId = await createUser(db);
+        await db.insert(schema.strategy).values([
+          { userId, name: "Grid" },
+          { userId, name: "GRID" },
+        ]);
+      }),
+    ).rejects.toThrow();
+  });
 });

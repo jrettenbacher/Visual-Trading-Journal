@@ -7,6 +7,7 @@ export * from "./dates.ts";
 export * from "./expiry.ts";
 export * from "./fifo.ts";
 export * from "./fx.ts";
+export * from "./grid.ts";
 export * from "./index-proxy.ts";
 export * from "./model.ts";
 export * from "./money.ts";

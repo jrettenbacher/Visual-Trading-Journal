@@ -4,6 +4,7 @@ import { matchesChoice } from "./journal";
 import type { Journal } from "./journal-db";
 import { type PositionFilters, positionNoteOf } from "./journal-views";
 import { convertSafe, type Portfolio } from "./portfolio";
+import { matchesStrategy } from "./strategies";
 import { matches, mergeOptionStats } from "./view-helpers";
 
 /**
@@ -103,6 +104,7 @@ export function filterClosedPositions(
     return (
       matchesChoice(f.risiko, note.riskClass) &&
       matchesChoice(f.branche, note.sector) &&
+      r.campaigns.some((c) => matchesStrategy(f.strategie, journal.strategies, c)) &&
       matches(f.q, r.symbol, note.riskClass, note.sector)
     );
   });
